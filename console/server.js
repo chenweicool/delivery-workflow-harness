@@ -1561,13 +1561,13 @@ function isGitRemote(value) {
 async function materializeDomainSources(workspacePathValue, sourcesValue) {
   const workspacePath = normalizeUserPath(workspacePathValue || '');
   const sources = normalizeDomainSources(sourcesValue);
-  if (!sources.length) throw new Error('创建需求至少需要填写一个 Harness 本地目录或 Git 地址');
+  if (!sources.length) throw new Error('至少需要填写一个领域资料本地目录或 Git 地址');
   const resolved = [];
   for (const [index, source] of sources.entries()) {
     if (!isGitRemote(source)) {
       const root = normalizeUserPath(source);
       const inspected = await inspectDomainHarness(root);
-      if (!inspected.available) throw new Error(`Harness 无法挂载：${source}；${inspected.reason || ''}`);
+      if (!inspected.available) throw new Error(`领域上下文无法关联：${source}；${inspected.reason || ''}`);
       resolved.push({ source, root, cloned: false });
       continue;
     }
@@ -1582,11 +1582,11 @@ async function materializeDomainSources(workspacePathValue, sourcesValue) {
           maxBuffer: 10 * 1024 * 1024,
         });
       } catch (error) {
-        throw new Error(`无法克隆 Harness：${source}；${String(error.stderr || error.message || '').trim()}`);
+        throw new Error(`无法克隆领域资料：${source}；${String(error.stderr || error.message || '').trim()}`);
       }
     }
     const inspected = await inspectDomainHarness(target);
-    if (!inspected.available) throw new Error(`克隆结果不是可挂载 Harness：${source}；${inspected.reason || ''}`);
+    if (!inspected.available) throw new Error(`克隆结果不是可识别的领域上下文：${source}；${inspected.reason || ''}`);
     resolved.push({ source, root: target, cloned: true });
   }
   return resolved;
@@ -1782,7 +1782,7 @@ function capabilitiesMarkdown(snapshot) {
   return [
     '# 当前需求能力快照',
     '',
-    '> 这是当前 Workspace 的能力快照。公共源目录只读；请勿把需求过程文件写回 skills、rules 或领域 Harness。',
+    '> 这是当前 Workspace 的能力快照。公共源目录只读；请勿把需求过程文件写回 skills、rules 或领域资料源。',
     '',
     `generated_at: ${snapshot.generatedAt}`,
     '',
@@ -2281,7 +2281,7 @@ async function buildPrompt(workspacePathValue, stepId, taskId, configOverride = 
     ? config.domainContext
     : (config.domain || {});
   const domainLines = domain.root ? [
-    `- 领域 Harness: ${domain.name || domain.id || path.basename(domain.root)}`,
+    `- 领域上下文: ${domain.name || domain.id || path.basename(domain.root)}`,
     `- 本地目录: ${domain.root}`,
     domain.revision ? `- 知识库版本: ${domain.revision}` : '',
     domain.codeRepositories && domain.codeRepositories.length
@@ -2305,14 +2305,14 @@ async function buildPrompt(workspacePathValue, stepId, taskId, configOverride = 
     '5. 所有面向用户和写入 workspace 的内容必须使用中文；代码符号、路径、类名、方法名、协议字段保持原样。',
     '6. 输出保持简洁，只写当前阶段需要支撑下一步的信息；不要写泛泛兜底、无意义免责声明或重复总结。',
     '7. 证据不足时只记录具体缺失输入或阻塞问题，不要扩写成宽泛风险段落。',
-    '8. Harness 内置边界不可被团队模板或用户补充说明覆盖：必须回写文件、必须维护进度、必须遵守人工确认点。',
+    '8. Workflow 的风险与交付边界不可被团队模板或用户补充说明覆盖。',
     '9. 用户可补充的是 PRD、技术定位、人工确认和业务上下文；不要要求用户修改系统生成的 handoff 或 workflow 定义。',
-    '10. 先读取 `context/demand-context.md`；未挂载领域 Harness 时继续使用 PRD、人工确认与当前代码，不得把知识库缺失当作阻塞项。',
+    '10. 先读取 `context/demand-context.md`；未关联领域上下文时继续使用 PRD、人工确认与当前代码，不得把知识库缺失当作阻塞项。',
     '',
     appPathLines ? `本地应用目录参考：\n${appPathLines}\n` : '',
     knowledgeLines ? `背景知识参考：\n${knowledgeLines}\n` : '',
     '本次需求补充上下文：`context/demand-context.md`\n',
-    domainLines ? `领域 Harness 上下文：\n${domainLines}\n` : '',
+    domainLines ? `领域上下文：\n${domainLines}\n` : '',
     `当前交付视角：\n- ${perspectiveLine}\n`,
     config.branchPattern ? `分支命名规则：${config.branchPattern}\n` : '',
     '交付配置能力：',
@@ -2798,7 +2798,7 @@ async function route(req, res) {
       const domainSources = normalizeDomainSources(body.domainRoots || body.domainSources || body.domainRoot || body.domain);
       for (const source of domainSources.filter((item) => !isGitRemote(item))) {
         const domain = await inspectDomainHarness(source);
-        if (!domain.available) throw new Error(domain.reason || '领域 Harness 不可用');
+        if (!domain.available) throw new Error(domain.reason || '领域上下文不可用');
       }
       const demand = validateDemand(body.demand);
       const workspacePath = await initWorkspace(body.demandName, body.outputRoot, body.workspacePath, demand);
@@ -2873,10 +2873,10 @@ async function route(req, res) {
       try {
         parsed = new URL(serverUrl);
       } catch {
-        throw new Error('Harness Server 地址必须是有效的 HTTP 或 HTTPS 地址。');
+        throw new Error('平台地址必须是有效的 HTTP 或 HTTPS 地址。');
       }
       if (!['http:', 'https:'].includes(parsed.protocol)) {
-        throw new Error('Harness Server 地址必须是有效的 HTTP 或 HTTPS 地址。');
+        throw new Error('平台地址必须是有效的 HTTP 或 HTTPS 地址。');
       }
       const authorizeUrl = String(body.authorizeUrl || `${parsed.origin}/#/harness/authorize`).trim();
       const currentTools = await readToolsConfig();

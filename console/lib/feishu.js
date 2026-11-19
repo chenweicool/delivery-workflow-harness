@@ -308,7 +308,7 @@ async function importViaMock(parsed, config, options = {}) {
       '',
       '## 需求背景',
       '',
-      '- 这是本地 mock 导入内容，用于验证飞书链接到 PRD Markdown 的 Harness 链路。',
+      '- 这是本地 mock 导入内容，用于验证飞书链接到 PRD Markdown 的导入链路。',
     ].join('\n');
   return { title: 'Mock Feishu PRD', markdown, raw: { mock: true } };
 }

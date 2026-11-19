@@ -49,7 +49,7 @@ function demandContextMarkdown(demand) {
   return [
     '# 本次需求补充上下文',
     '',
-    '> 本文件来自创建 Workspace 时的人工输入，是本需求的局部上下文；不会写回共享知识库或领域 Harness。',
+    '> 本文件来自创建 Workspace 时的人工输入，是本需求的局部上下文；不会写回共享知识库或领域资料源。',
     '',
     demand.context || '- 创建时未提供补充上下文。',
     '',
@@ -58,16 +58,16 @@ function demandContextMarkdown(demand) {
 
 function emptyDomainContextMarkdown() {
   return [
-    '# Domain Harness Context Snapshot',
+    '# Domain Context Snapshot',
     '',
     'primary_domain:',
     'attached_domains: 0',
     '',
     '## 当前状态',
     '',
-    '- 当前 Workspace 未挂载领域 Harness；这不是流程阻塞项。',
+    '- 当前 Workspace 未关联领域上下文；这不是流程阻塞项。',
     '- 需求背景优先读取 `context/demand-context.md`、`input/**` 与当前代码。',
-    '- 后续可按需挂载 Harness；挂载后系统会更新本快照。',
+    '- 后续可按需关联领域资料；关联后系统会更新本快照。',
     '',
   ].join('\n');
 }

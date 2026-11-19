@@ -81,10 +81,17 @@ async function main() {
   await fsp.mkdir(tmpRoot, { recursive: true });
   await createAppFixture();
   runCli(['help'], 'Delivery Workflow V3');
+  runCli(['help'], 'dw platform status');
+  runCli(['platform', 'status'], '"enabled": false');
   runCli(['init', demandName, '--output-root', tmpRoot, '--owner', 'Smoke', '--demand-url', 'https://example.internal/demand/smoke'], 'Workspace created');
   assertFile('AGENTS.md');
   assertFile('.workflow/commands/execute-delivery.md');
   assertFile('.workflow/workflow.json');
+  const agentsInstructions = await fsp.readFile(path.join(workspacePath, 'AGENTS.md'), 'utf8');
+  const deliveryInstructions = await fsp.readFile(path.join(workspacePath, '.workflow', 'commands', 'execute-delivery.md'), 'utf8');
+  if (!agentsInstructions.includes('RED → GREEN → REFACTOR')) throw new Error('Workspace instructions must describe the test-first loop');
+  if (!deliveryInstructions.includes('一次只推进一个可观察行为')) throw new Error('Delivery command must use vertical behavior slices');
+  if (!deliveryInstructions.includes('缺陷修复先增加能复现问题的失败回归测试')) throw new Error('Delivery command must require a failing regression test for defects');
   const workflow = JSON.parse(await fsp.readFile(path.join(workspacePath, '.workflow', 'workflow.json'), 'utf8'));
   if (workflow.version !== 3 || Object.keys(workflow.steps).join(',') !== 'init-workspace,execute-delivery,manual-release') throw new Error('Expected V3 three-step workflow');
   await configureWorkspaceApp();
@@ -95,6 +102,10 @@ async function main() {
   assertFile('input/source/request.md');
   assertFile('input/request.md');
   runCli(['next', '--workspace', workspacePath], 'step: execute-delivery');
+  runCli(['handoff', '--workspace', workspacePath], 'step: execute-delivery');
+  const handoff = await fsp.readFile(path.join(workspacePath, '.workflow', 'handoff', 'current.md'), 'utf8');
+  if (!handoff.includes('RED → GREEN → REFACTOR')) throw new Error('Agent handoff must include the test-first loop');
+  if (!handoff.includes('测试优先是执行策略，不是新增阶段或门禁')) throw new Error('Agent handoff must not turn TDD into a new gate');
 
   runCli(['risk', 'report', '--type', 'database', '--scope', 'sample table', '--impact', 'schema change', '--rollback', 'revert migration', '--workspace', workspacePath], 'risk: R-001');
   runCli(['risk', 'list', '--workspace', workspacePath], 'R-001\twaiting');

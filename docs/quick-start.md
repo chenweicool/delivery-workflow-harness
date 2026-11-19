@@ -6,7 +6,7 @@
 dw init <需求名> --owner <负责人> --demand-url <需求链接> --context "补充背景和约束"
 ```
 
-Domain Harness 是可选增强项：
+领域上下文是可选增强项：
 
 ```bash
 dw init <需求名> --domain <本地目录或 Git 地址> --owner <负责人> --demand-url <需求链接>
@@ -28,7 +28,7 @@ dw next --workspace .
 dw handoff --workspace . --step execute-delivery
 ```
 
-Agent 可以在同一 Work Run 内多次修改、Review、测试和修复。需求变动和普通缺陷不需要重开流程。
+Agent 可以在同一 Work Run 内多次修改、Review、测试和修复。默认一次选择一个可观察行为，循环执行 `RED → GREEN → REFACTOR`；缺陷先增加失败回归测试。测试优先不增加新阶段，需求变动和普通缺陷也不需要重开流程。
 
 ## 4. 必要时上报风险
 

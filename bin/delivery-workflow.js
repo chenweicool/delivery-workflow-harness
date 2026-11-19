@@ -73,8 +73,8 @@ function usage() {
     '  dw update',
     '  dw init <demand-name> --owner <name> --demand-url <url> [--context <text>] [--domain <local-path-or-git-url>] [--domain <source-2>] [--owner-id <id>] [--output-root <path>]',
     '  dw input import <file-or-directory> --workspace <path>',
-    '  dw domain inspect --root <domain-harness-path>',
-    '  dw domain attach --workspace <path> --root <domain-harness-path>',
+    '  dw domain inspect --root <domain-context-path>',
+    '  dw domain attach --workspace <path> --root <domain-context-path>',
     '  dw skill list --workspace <path>',
     '  dw skill install <local-skill-path> --workspace <path> [--id <skill-id>]',
     '  dw skill enable|disable|remove <skill-id> --workspace <path>',
@@ -85,10 +85,10 @@ function usage() {
     '  dw delivery validate --workspace <path>',
     '  dw release approve|reject --note <text> --workspace <path>',
     '  dw done --step <step-id> [--revision <n>] [--idempotency-key <key>] --workspace <path>',
-    '  dw harness configure --server-url <url> [--token-env HARNESS_INGEST_TOKEN]',
-    '  dw harness login',
-    '  dw harness status',
-    '  dw harness logout',
+    '  dw platform configure --server-url <url> [--token-env DELIVERY_PLATFORM_TOKEN]',
+    '  dw platform login',
+    '  dw platform status',
+    '  dw platform logout',
     '  dw status --workspace <path>',
     '  dw next --workspace <path>',
     '',
@@ -97,7 +97,7 @@ function usage() {
     '  dw start',
     '  dw stop',
     '  dw init negative-bill-export --owner 张三 --demand-url https://example.internal/demand/123 --context "补充业务背景和约束"',
-    '  dw init negative-bill-export --domain F:\\code\\harness-project\\spm-harness-module-negative --owner 张三 --demand-url https://example.internal/demand/123',
+    '  dw init negative-bill-export --domain F:\\code\\domain-context\\spm-negative --owner 张三 --demand-url https://example.internal/demand/123',
     '',
     'The full command name "delivery-workflow" is also supported.',
   ].join('\n');
@@ -528,9 +528,9 @@ async function commandInit(args) {
     result = await attachDomainHarness({ workspacePath, domainRoot: domain.root, primary: index === 0, source: domain.source });
   }
   if (result) {
-    console.log(`Domain Harness attached: ${result.context.root}（共 ${domains.length} 个，首个为主 Harness）`);
+    console.log(`Domain context attached: ${result.context.root}（共 ${domains.length} 个，首个为主领域上下文）`);
   } else {
-    console.log('Domain Harness: not attached (optional)');
+    console.log('Domain context: not attached (optional)');
   }
   console.log(`Domain snapshot: ${path.join(workspacePath, 'context', 'domain-summary.md')}`);
   console.log(`Workspace created: ${workspacePath}`);
@@ -627,7 +627,7 @@ async function commandDomain(args) {
   const action = args._[1] || 'inspect';
   const domainRoot = normalizeCliPath(args.root || args.domain || args.domainRoot);
   if (!domainRoot) {
-    throw new Error('Missing domain harness path. Usage: dw domain inspect --root <domain-harness-path>');
+    throw new Error('Missing domain context path. Usage: dw domain inspect --root <domain-context-path>');
   }
   if (action === 'inspect') {
     const result = await inspectDomainHarness(domainRoot);
@@ -640,15 +640,15 @@ async function commandDomain(args) {
   if (action === 'attach') {
     const workspacePath = resolveWorkspaceArg(args);
     if (!workspacePath) {
-      throw new Error('Missing workspace. Usage: dw domain attach --workspace <path> --root <domain-harness-path>');
+      throw new Error('Missing workspace. Usage: dw domain attach --workspace <path> --root <domain-context-path>');
     }
     const result = await attachDomainHarness({ workspacePath, domainRoot });
-    console.log(`Domain Harness attached: ${result.context.root}`);
+    console.log(`Domain context attached: ${result.context.root}`);
     console.log(`Domain snapshot: ${path.join(workspacePath, 'context', 'domain-summary.md')}`);
     console.log(`Domain lock: ${path.join(workspacePath, '.workflow', 'domain.lock.json')}`);
     return;
   }
-  throw new Error('Usage: dw domain [inspect|attach] --root <domain-harness-path> [--workspace <path>]');
+  throw new Error('Usage: dw domain [inspect|attach] --root <domain-context-path> [--workspace <path>]');
 }
 
 async function copyPrdSource(sourcePath, targetPath) {
@@ -874,7 +874,7 @@ async function commandReport(args) {
   }
 }
 
-async function commandHarness(args) {
+async function commandPlatform(args) {
   const action = args._[1] || 'status';
   const current = await readToolsConfig();
   const existing = (current.integrations || {}).harnessClient || {};
@@ -884,29 +884,29 @@ async function commandHarness(args) {
   }
   if (action === 'login') {
     const result = await authorizeHarnessClient();
-    console.log(`Harness Client authorized until: ${new Date(result.expiresAt).toISOString()}`);
+    console.log(`Platform sync authorized until: ${new Date(result.expiresAt).toISOString()}`);
     return;
   }
   if (action === 'logout') {
     await logoutHarnessClient();
-    console.log('Harness Client local authorization cleared.');
+    console.log('Platform sync local authorization cleared.');
     return;
   }
   if (action !== 'configure') {
-    throw new Error('Usage: dw harness configure|login|logout|status');
+    throw new Error('Usage: dw platform configure|login|logout|status');
   }
   const serverUrl = String(args['server-url'] || args.serverUrl || '').trim();
   if (!serverUrl) {
-    throw new Error('Missing server URL. Usage: dw harness configure --server-url <url>');
+    throw new Error('Missing server URL. Usage: dw platform configure --server-url <url>');
   }
   let parsed;
   try {
     parsed = new URL(serverUrl);
   } catch {
-    throw new Error('Harness Server 地址必须是有效的 HTTP 或 HTTPS 地址。');
+    throw new Error('平台地址必须是有效的 HTTP 或 HTTPS 地址。');
   }
   if (!['http:', 'https:'].includes(parsed.protocol)) {
-    throw new Error('Harness Server 地址必须是有效的 HTTP 或 HTTPS 地址。');
+    throw new Error('平台地址必须是有效的 HTTP 或 HTTPS 地址。');
   }
   const next = await saveToolsConfig({
     tools: {
@@ -916,7 +916,7 @@ async function commandHarness(args) {
         harnessClient: {
           enabled: true,
           serverUrl: serverUrl.replace(/\/+$/, ''),
-          tokenEnv: String(args['token-env'] || args.tokenEnv || existing.tokenEnv || 'HARNESS_INGEST_TOKEN').trim() || 'HARNESS_INGEST_TOKEN',
+          tokenEnv: String(args['token-env'] || args.tokenEnv || existing.tokenEnv || 'DELIVERY_PLATFORM_TOKEN').trim() || 'DELIVERY_PLATFORM_TOKEN',
           authMode: args['auth-mode'] || args.authMode || 'browser-pkce',
           clientId: args['client-id'] || args.clientId || existing.clientId || 'delivery-workflow-desktop',
           authorizeUrl: args['authorize-url'] || args.authorizeUrl || `${new URL(serverUrl).origin}/#/harness/authorize`,
@@ -926,7 +926,7 @@ async function commandHarness(args) {
       },
     },
   });
-  console.log('Harness Client configured.');
+  console.log('Platform sync configured.');
   console.log(`serverUrl: ${next.integrations.harnessClient.serverUrl}`);
   console.log(`tokenEnv: ${next.integrations.harnessClient.tokenEnv}`);
 }
@@ -1441,8 +1441,8 @@ async function main() {
     await commandApp(args);
     return;
   }
-  if (command === 'harness') {
-    await commandHarness(args);
+  if (command === 'platform' || command === 'harness') {
+    await commandPlatform(args);
     return;
   }
   if (command === 'status') {

@@ -14,7 +14,7 @@ const WORKFLOW_UNITS = [
   {
     id: 'work-run',
     title: '自主交付',
-    summary: 'Agent 自主完成理解、设计、实现、Review 和验证；只有命中高风险触发项时才暂停。',
+    summary: 'Agent 以单个可观察行为为切片，自主循环 RED、GREEN、REFACTOR、Review 和验证；只有命中高风险触发项时才暂停。',
     inputs: ['input/**', 'context/**', '应用代码', '用户反馈'],
     outputs: ['delivery/unit-test-report.md', 'delivery/coverage-report.md', 'delivery/release-config.yaml'],
     steps: ['execute-delivery'],
@@ -50,7 +50,7 @@ const STEP_DEFINITIONS = {
     title: '自主完成需求',
     kind: 'agent',
     commandFile: '.workflow/commands/execute-delivery.md',
-    description: '根据当前目标和代码事实循环实施、验证与修复，并生成可复核的交付证据。',
+    description: '根据当前目标和代码事实，以测试优先的纵向行为切片循环实施、验证与修复，并生成可复核的交付证据。',
     outputs: [
       'delivery/unit-test-report.md',
       'delivery/coverage-report.md',

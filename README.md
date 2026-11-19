@@ -1,6 +1,6 @@
 # Delivery Workflow V3
 
-Delivery Workflow 是一个目录原生、模型无关的 AI 软件交付 Harness。V3 不再把需求澄清、技术方案、任务拆分、Review、单测、冒烟和归档固定成串行门禁，而是让现代 Agent 在一个 Work Run 内自主循环，Workflow 只约束高风险决策、真实验证证据和最终发布。
+Delivery Workflow 是一个目录原生、模型无关的 AI 开发工作台。V3 不再把需求澄清、技术方案、任务拆分、Review、单测、冒烟和归档固定成串行门禁，而是让现代 Agent 在一个 Work Run 内自主循环，Workflow 只约束高风险决策、真实验证证据和最终发布。
 
 ## 核心模型
 
@@ -12,6 +12,12 @@ Delivery Workflow 是一个目录原生、模型无关的 AI 软件交付 Harnes
 ```
 
 需求变动、普通缺陷和代码返工留在当前 Work Run 内，不需要重开需求、方案或任务步骤。过程文档可按复杂度创建在 `workspace/`，但不是门禁。
+
+## 测试优先，但不增加阶段
+
+实现默认按一个可观察行为完成一轮 `RED → GREEN → REFACTOR`，再进入下一个行为。缺陷先增加能复现问题的失败回归测试；纯重构由已有测试或特征测试保护。测试优先只是 Work Run 内的实现策略，不新增“TDD 阶段”、审批点或过程文件。
+
+文档、纯配置、生成文件接线或难以本地复现的外部集成，如果测试先行收益很低，可以说明原因后先修改，再执行最接近的语法、构建、配置或集成验证。
 
 ## 安装与运行
 
@@ -94,7 +100,7 @@ delivery/release-config.yaml     应用、分支、提交、代码指纹、配�
 
 ## Skill 边界
 
-团队 Profile、Domain Harness 或能力目录可以推荐 Skill，但不会默认安装或启用。只有用户显式执行下面的命令后，Skill 才会进入当前 Workspace：
+团队配置、领域资料或能力目录可以推荐 Skill，但不会默认安装或启用。只有用户显式执行下面的命令后，Skill 才会进入当前 Workspace：
 
 ```bash
 dw skill install <local-skill-path> --workspace .
@@ -126,10 +132,10 @@ npm pack --dry-run
 
 ```bash
 git add .
-git commit -m "refactor: delivery workflow v3"
-git tag -a v0.3.0 -m "Delivery Workflow v0.3.0"
+git commit -m "feat: integrate test-first work runs"
+git tag -a v0.3.1 -m "Delivery Workflow v0.3.1"
 git push origin main
-git push origin v0.3.0
+git push origin v0.3.1
 ```
 
 仓库的发布工作流会基于 tag 执行检查并发布 npm 包。npm 已发布版本不可覆盖；失败时修复后发布新版本。

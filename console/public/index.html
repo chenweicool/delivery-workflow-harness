@@ -3,14 +3,14 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>需求交付 Harness</title>
+    <title>AI 开发工作台</title>
     <link rel="stylesheet" href="/control-plane.css?v=20260817-mcp-dialog" />
   </head>
   <body>
     <div class="app-layout">
       <aside class="sidebar">
         <div class="brand">
-          <h1>需求交付 Harness</h1>
+          <h1>AI 开发工作台</h1>
         </div>
 
         <section class="sidebar-section project-directory">
@@ -42,17 +42,17 @@
             <div class="card-heading">
               <div>
                 <h2>创建需求 Workspace</h2>
-                <p>需求、补充上下文和当前代码是主要依据；领域 Harness 可按需增强。创建后，Agent 在一个 Work Run 内自主推进到三份正式交付物。</p>
+                <p>需求、补充上下文和当前代码是主要依据；领域资料可按需增强。创建后，Agent 在一个 Work Run 内自主推进到三份正式交付物。</p>
               </div>
             </div>
             <div class="step-grid">
               <section class="setup-step">
                 <span class="step-number">1</span>
-                <h3>绑定领域 Harness（可选）</h3>
+                <h3>关联领域上下文（可选）</h3>
                 <p>用于补充领域白皮书、代码入口和执行约束。可以暂不添加，后续再按需挂载。</p>
                 <label><span>Git 地址或本地目录</span><input id="domainRoot" placeholder="粘贴 Git 地址，或输入本地目录" /></label>
                 <div class="picker-row"><button id="chooseDomainBtn" type="button">浏览并添加本地目录</button><button id="addDomainSourceBtn" class="primary" type="button">添加输入的地址</button></div>
-                <div id="domainSourceList" class="domain-source-list"><span class="domain-source-empty">尚未添加 Harness</span></div>
+                <div id="domainSourceList" class="domain-source-list"><span class="domain-source-empty">尚未添加领域上下文</span></div>
               </section>
               <section class="setup-step">
                 <span class="step-number">2</span>
@@ -78,7 +78,7 @@
                 <label><span>本地需求材料</span><input id="initialPrdFiles" type="file" multiple /></label>
               </section>
             </div>
-            <div class="start-footer"><p>无需知识库也可创建；如挂载 Harness，领域和团队级能力会叠加形成当前需求的“生效能力清单”。</p><button id="createWorkspaceBtn" class="primary" type="button">创建需求 Workspace</button></div>
+            <div class="start-footer"><p>无需知识库也可创建；关联领域资料后，会作为当前需求的补充上下文，不会自动启用其中推荐的 Skill。</p><button id="createWorkspaceBtn" class="primary" type="button">创建需求 Workspace</button></div>
           </section>
 
           <section id="workspaceScreen" class="hidden">
@@ -122,7 +122,7 @@
             </section>
 
             <section id="developmentView" class="view-panel hidden">
-              <section class="section-heading"><div><h2>自主交付</h2></div><p>Agent 按任务复杂度自主理解、实现、Review、测试和修复；只有高风险决策会暂停。</p></section>
+              <section class="section-heading"><div><h2>自主交付</h2></div><p>Agent 以单个行为为切片循环测试、实现、Review 和修复；只有高风险决策会暂停。</p></section>
               <section id="developmentCards" class="delivery-grid delivery-grid-secondary"></section>
               <section class="card development-apps-card"><h3>应用与分支</h3><p>三份交付物会绑定这里的实际代码提交和工作区指纹。</p><div id="deliveryApps" class="delivery-apps-list"></div></section>
             </section>
@@ -151,7 +151,7 @@
                 <p>集成</p>
                 <button class="settings-nav-item" data-settings-view="mcp" type="button">MCP 服务</button>
                 <button class="settings-nav-item" data-settings-view="feishu" type="button">飞书</button>
-                <button class="settings-nav-item" data-settings-view="harness" type="button">Harness Client</button>
+                <button class="settings-nav-item" data-settings-view="harness" type="button">平台同步</button>
               </aside>
               <div class="settings-content">
                 <section class="settings-panel" data-settings-panel="general">
@@ -188,14 +188,14 @@
                   <label><span>令牌环境变量名</span><input id="feishuTokenRef" placeholder="例如：FEISHU_USER_ACCESS_TOKEN" /></label>
                 </section>
                 <section class="settings-panel hidden" data-settings-panel="harness">
-                  <h2>Harness Client</h2>
+                  <h2>平台同步</h2>
                   <p>配置交付报告接收地址后，通过浏览器登录智审平台完成授权。报告接收地址和授权页必须使用平台实际开放的协议和端口；访问令牌只保存在本机，不会在页面中显示。</p>
-                  <label><span>报告接收地址</span><input id="harnessServerUrl" placeholder="http://harness.example.com/api/v1/harness/delivery-reports" /></label>
-                  <label><span>授权页地址（可选）</span><input id="harnessAuthorizeUrl" placeholder="http://harness.example.com/#/harness/authorize" /></label>
+                  <label><span>报告接收地址</span><input id="harnessServerUrl" placeholder="https://platform.example.com/api/delivery-reports" /></label>
+                  <label><span>授权页地址（可选）</span><input id="harnessAuthorizeUrl" placeholder="https://platform.example.com/authorize" /></label>
                   <label><span>Client ID</span><input id="harnessClientId" value="delivery-workflow-desktop" /></label>
                   <div id="harnessClientStatus" class="config-note">正在读取授权状态…</div>
                   <div class="card-actions">
-                    <button id="saveHarnessConfigBtn" type="button">保存 Harness 配置</button>
+                    <button id="saveHarnessConfigBtn" type="button">保存平台配置</button>
                     <button id="loginHarnessClientBtn" class="primary" type="button">浏览器登录授权</button>
                     <button id="logoutHarnessClientBtn" type="button">退出本机授权</button>
                     <button id="submitHarnessReportBtn" type="button">上报当前报告</button>

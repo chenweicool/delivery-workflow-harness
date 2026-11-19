@@ -30,7 +30,7 @@ async function main() {
     () => ensureAuthorizationUrlReachable('https://harness.example.internal/#/harness/authorize', {
       fetchImpl: async () => { throw new TypeError('fetch failed'); },
     }),
-    /无法访问 Harness 授权页 https:\/\/harness\.example\.internal。请检查授权页地址的协议和端口/,
+    /无法访问平台授权页 https:\/\/harness\.example\.internal。请检查授权页地址的协议和端口/,
   );
   const workspacePath = await fs.mkdtemp(path.join(os.tmpdir(), 'delivery-workflow-harness-client-'));
   const report = {
@@ -94,7 +94,7 @@ async function main() {
     assert.equal(received.report.reportId, report.reportId);
     const receipt = JSON.parse(await fs.readFile(path.join(workspacePath, result.receiptFile), 'utf8'));
     assert.equal(receipt.status, 'submitted');
-    console.log('Harness client check passed.');
+    console.log('Platform sync check passed.');
   } finally {
     delete process.env[tokenName];
     await new Promise((resolve) => server.close(resolve));

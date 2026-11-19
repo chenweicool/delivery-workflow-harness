@@ -31,9 +31,14 @@ async function main() {
   try {
     const indexResponse = await fetch(`${url}/`);
     assert.equal(indexResponse.status, 200);
-    assert.match(await indexResponse.text(), /自主交付/);
+    const indexHtml = await indexResponse.text();
+    assert.match(indexHtml, /AI 开发工作台/);
+    assert.match(indexHtml, /自主交付/);
+    assert.doesNotMatch(indexHtml, /需求交付 Harness|Harness Client|绑定领域 Harness|保存 Harness 配置/);
     const controlPlaneResponse = await fetch(`${url}/control-plane.js`);
     assert.equal(controlPlaneResponse.status, 200);
+    const controlPlaneJs = await controlPlaneResponse.text();
+    assert.doesNotMatch(controlPlaneJs, /尚未添加 Harness|未关联领域 Harness|Harness 浏览器授权成功|保存 Harness 配置/);
 
     const status = await requestJson(url, `/api/workspace/status?workspacePath=${encodeURIComponent(workspacePath)}`);
     assert.equal(status.response.status, 200);

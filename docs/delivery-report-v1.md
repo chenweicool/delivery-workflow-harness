@@ -36,4 +36,4 @@
 
 报告一旦生成即不覆盖，重复执行完成操作只返回原报告，保证后续上报可安全重试。完整机器校验规则见 `schemas/delivery-report.schema.json`。
 
-若启用 Harness Client，报告生成后会自动尝试 HTTP 上报；配置、浏览器授权、重试和回执说明见 [Harness Client 使用指南](harness-client-guide.md)。上报状态不属于报告 JSON 本身，也不会改变已生成报告。
+若启用平台同步，报告生成后会自动尝试 HTTP 上报；配置、浏览器授权、重试和回执说明见 [平台同步使用指南](harness-client-guide.md)。上报状态不属于报告 JSON 本身，也不会改变已生成报告。

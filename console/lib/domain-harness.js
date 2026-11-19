@@ -151,14 +151,14 @@ function createDomainHarnessRuntime(deps) {
       return {
         available: false,
         root,
-        reason: root ? '领域 Harness 目录不存在' : '尚未选择领域 Harness 目录',
+        reason: root ? '领域资料目录不存在' : '尚未选择领域资料目录',
       };
     }
     if (!(await exists(manifestPath))) {
       return {
         available: false,
         root,
-        reason: '未找到 .module-manifest.yaml，当前目录不是可挂载的领域 Harness',
+        reason: '未找到 .module-manifest.yaml，当前目录不是可识别的领域上下文来源',
       };
     }
     let manifest;
@@ -252,7 +252,7 @@ function createDomainHarnessRuntime(deps) {
       item.sourceExists ? '；本地可读' : '；本地未就绪',
     ].join(''));
     return [
-      '# Domain Harness Context Snapshot',
+      '# Domain Context Snapshot',
       '',
       `domain: ${context.manifest && context.manifest.name || ''}`,
       `root: ${context.root || ''}`,
@@ -319,17 +319,17 @@ function createDomainHarnessRuntime(deps) {
     const sections = domains.map((item) => domainContextMarkdown({
       ...item,
       manifest: { name: item.name || item.id || path.basename(item.root) },
-    }).replace('# Domain Harness Context Snapshot', `## ${item.root === primary.root ? '主' : '参考'} Harness：${item.name || item.id}`));
+    }).replace('# Domain Context Snapshot', `## ${item.root === primary.root ? '主' : '参考'}领域：${item.name || item.id}`));
     return [
-      '# Domain Harness Context Snapshot',
+      '# Domain Context Snapshot',
       '',
       `primary_domain: ${primary && primary.name || ''}`,
       `attached_domains: ${domains.length}`,
       '',
       '## 使用规则',
       '',
-      '- 主 Harness 定义当前需求的主要领域边界；参考 Harness 只作为交叉影响和复用依据。',
-      '- PRD、人工确认与当前代码优先于任意 Harness 快照；冲突必须记录并转人工确认。',
+      '- 主领域上下文定义当前需求的主要领域边界；参考领域只作为交叉影响和复用依据。',
+      '- PRD、人工确认与当前代码优先于任意领域快照；冲突必须记录并转人工确认。',
       '',
       ...sections,
     ].join('\n');
@@ -342,7 +342,7 @@ function createDomainHarnessRuntime(deps) {
     }
     const context = await inspectDomainHarness(domainRoot);
     if (!context.available) {
-      throw new Error(context.reason || '领域 Harness 不可用');
+      throw new Error(context.reason || '领域上下文不可用');
     }
     const current = await readWorkspaceConfig(workspacePath);
     const attachedAt = new Date().toISOString();

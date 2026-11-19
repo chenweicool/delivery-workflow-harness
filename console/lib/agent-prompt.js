@@ -31,7 +31,7 @@ function createAgentPromptRuntime(deps) {
     const enabledCapabilities = (config.capabilities || []).filter((item) => item && item.installed === true && item.enabled === true);
     const capabilityLines = enabledCapabilities.length
       ? enabledCapabilities.map((item) => `- ${item.type}: ${item.name || item.id}（${item.path || '无路径'}）`).join('\n')
-      : '- 当前没有用户显式安装并启用的 Skill；不要自动启用 Harness 或全局推荐 Skill。';
+      : '- 当前没有用户显式安装并启用的 Skill；不要自动启用领域资料、团队配置或全局推荐的 Skill。';
     const appLines = (config.apps || []).map((app) => `- ${app.name}: ${app.worktreePath || app.sourcePath}`).join('\n') || '- 尚未配置应用；先根据 Workspace 配置或请用户补充代码范围。';
     const doneCommand = `dw done --workspace "${workspacePath}" --step execute-delivery --summary "三份交付物已生成并校验"`;
     const blockedCommand = `dw done --workspace "${workspacePath}" --step execute-delivery --status blocked --summary "等待风险决策或外部输入"`;
@@ -52,6 +52,13 @@ function createAgentPromptRuntime(deps) {
       '2. 按需求只读取必要的领域材料、规则、代码和测试，不要求先生成需求分析、技术方案或任务拆分文件。',
       '3. 已安装 Skill 只有在下方明确为 enabled 时才可使用；未安装能力不能成为阻塞。',
       '4. 修改后自主 Review，执行最相关的测试；失败就继续修复，避免为每轮修改重开流程。', '',
+      '## 测试优先策略', '',
+      '测试优先是执行策略，不是新增阶段或门禁。一次只推进一个可通过公共接口观察的行为：', '',
+      '1. `RED`：先写一个失败测试，并确认它因目标行为缺失而失败。',
+      '2. `GREEN`：只写让当前测试通过的最小生产代码。',
+      '3. `REFACTOR`：仅在测试全绿时整理实现并运行相关回归。',
+      '4. 重复 `RED → GREEN → REFACTOR`，不要先写完所有测试再批量实现。', '',
+      '缺陷修复先增加能复现问题的失败回归测试。纯重构先依赖现有测试，保护不足时补特征测试。文档、纯配置、生成文件接线或难以本地复现的外部集成，如果测试先行收益很低，可说明原因后先修改，再运行最接近的验证；这不触发额外审批或流程重开。', '',
       '## 风险决策边界', '',
       '低风险代码修改由你自主完成。命中以下任一项时，在修改对应高风险内容前执行 `dw risk report` 并暂停：', '',
       '- `database`：数据库结构、迁移或不可逆数据写入。',

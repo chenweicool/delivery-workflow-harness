@@ -12,7 +12,7 @@ function normalizeHarnessClientConfig(value = {}) {
   return {
     enabled: source.enabled !== false,
     serverUrl: String(source.serverUrl || '').trim().replace(/\/+$/, ''),
-    tokenEnv: String(source.tokenEnv || 'HARNESS_INGEST_TOKEN').trim() || 'HARNESS_INGEST_TOKEN',
+    tokenEnv: String(source.tokenEnv || 'DELIVERY_PLATFORM_TOKEN').trim() || 'DELIVERY_PLATFORM_TOKEN',
     authMode: String(source.authMode || (source.accessToken ? 'browser-pkce' : 'token')).trim(),
     clientId: String(source.clientId || 'delivery-workflow-desktop').trim(),
     authorizeUrl: String(source.authorizeUrl || '').trim(),
@@ -26,10 +26,10 @@ function validateServerUrl(serverUrl) {
   try {
     parsed = new URL(serverUrl);
   } catch {
-    throw new Error('Harness Server 地址必须是有效的 HTTP 或 HTTPS 地址。');
+    throw new Error('平台地址必须是有效的 HTTP 或 HTTPS 地址。');
   }
   if (!['http:', 'https:'].includes(parsed.protocol)) {
-    throw new Error('Harness Server 地址必须是有效的 HTTP 或 HTTPS 地址。');
+    throw new Error('平台地址必须是有效的 HTTP 或 HTTPS 地址。');
   }
   return parsed.toString();
 }
@@ -64,13 +64,13 @@ async function ensureAuthorizationUrlReachable(authorizeUrl, options = {}) {
   try {
     target = new URL(authorizeUrl);
   } catch {
-    throw new Error('Harness 授权页地址必须是有效的 HTTP 或 HTTPS 地址。');
+    throw new Error('平台授权页地址必须是有效的 HTTP 或 HTTPS 地址。');
   }
   if (!['http:', 'https:'].includes(target.protocol)) {
-    throw new Error('Harness 授权页地址必须是有效的 HTTP 或 HTTPS 地址。');
+    throw new Error('平台授权页地址必须是有效的 HTTP 或 HTTPS 地址。');
   }
   if (typeof fetchImpl !== 'function') {
-    throw new Error('当前 Node 运行环境无法验证 Harness 授权页地址。');
+    throw new Error('当前 Node 运行环境无法验证平台授权页地址。');
   }
 
   const controller = new AbortController();
@@ -81,7 +81,7 @@ async function ensureAuthorizationUrlReachable(authorizeUrl, options = {}) {
     await fetchImpl(target.toString(), { method: 'GET', redirect: 'manual', signal: controller.signal });
   } catch (error) {
     const endpoint = `${target.protocol}//${target.host}`;
-    throw new Error(`无法访问 Harness 授权页 ${endpoint}。请检查授权页地址的协议和端口；若平台仅开放 HTTP，请将 https 改为 http 后重试。`);
+    throw new Error(`无法访问平台授权页 ${endpoint}。请检查授权页地址的协议和端口；若平台仅开放 HTTP，请将 https 改为 http 后重试。`);
   } finally {
     clearTimeout(timeout);
   }
@@ -128,11 +128,11 @@ function createHarnessClientRuntime(deps) {
       return { status: 'failed', reportId: report.reportId, error: safeErrorMessage(error) };
     }
     if (config.authMode === 'browser-pkce' && config.accessTokenExpiresAt && config.accessTokenExpiresAt <= Date.now()) {
-      return { status: 'authorization-required', reportId: report.reportId, error: '浏览器授权已过期，请执行 dw harness login 重新授权。' };
+      return { status: 'authorization-required', reportId: report.reportId, error: '浏览器授权已过期，请执行 dw platform login 重新授权。' };
     }
     const token = config.authMode === 'browser-pkce' ? config.accessToken : process.env[config.tokenEnv];
     if (!token) {
-      return { status: config.authMode === 'browser-pkce' ? 'authorization-required' : 'failed', reportId: report.reportId, error: config.authMode === 'browser-pkce' ? '请执行 dw harness login 完成浏览器授权。' : `未设置环境变量 ${config.tokenEnv}。` };
+      return { status: config.authMode === 'browser-pkce' ? 'authorization-required' : 'failed', reportId: report.reportId, error: config.authMode === 'browser-pkce' ? '请执行 dw platform login 完成浏览器授权。' : `未设置环境变量 ${config.tokenEnv}。` };
     }
     if (typeof fetchImpl !== 'function') {
       return { status: 'failed', reportId: report.reportId, error: '当前 Node 运行环境不支持 HTTP 上报。' };
@@ -153,7 +153,7 @@ function createHarnessClientRuntime(deps) {
       const payload = await response.json().catch(() => ({}));
       const accepted = response.ok && (payload.code === undefined || payload.code === 200) && payload.data?.accepted !== false;
       if (!accepted) {
-        throw new Error(`Harness Server 返回异常（HTTP ${response.status}）。`);
+        throw new Error(`平台返回异常（HTTP ${response.status}）。`);
       }
       const receiptFile = await writeReceipt(workspacePath, report.reportId, {
         reportId: report.reportId,
@@ -189,7 +189,7 @@ function createHarnessClientRuntime(deps) {
     const tools = await readToolsConfig();
     const config = normalizeHarnessClientConfig((tools.integrations || {}).harnessClient);
     if (!config.serverUrl || !config.authorizeUrl || !config.clientId) {
-      throw new Error('Harness Client 尚未配置浏览器授权地址。');
+      throw new Error('平台同步尚未配置浏览器授权地址。');
     }
     await ensureAuthorizationUrlReachable(config.authorizeUrl, { fetchImpl });
     const verifier = crypto.randomBytes(48).toString('base64url');

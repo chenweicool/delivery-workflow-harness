@@ -1,36 +1,15 @@
-# Delivery Workflow Domain Context
+# Delivery Workflow V4
 
-## Work Run
+## 工作区
 
-Agent 围绕当前用户目标自主执行理解、设计、实现、Review、测试和修复的连续循环。需求变化和普通缺陷更新 Work Run 的目标，不创建新的固定流程实例。
+一个工作区对应一个需求。代码和自动化测试留在应用仓库，`input/` 与 `context/` 提供背景，`workspace/` 和 `test/` 按需保存共享资料。工作区没有必填的过程文档。
 
-## Behavior Slice
+## 开发过程中
 
-一个可通过公共接口观察的最小纵向行为。Agent 默认对单个 Behavior Slice 执行 `RED → GREEN → REFACTOR`，再进入下一个切片。它是 Work Run 内的实现策略，不是 Workflow 节点。
+开发者描述目标，Agent 自主验证。风险决定限制具体操作。未决和已拒绝的事项影响正式交付，其他工作可继续。取消只适用于已放弃且确认未执行的方案。模板和运行时共用 `templates/workspace/.workflow/workflow.json` 的定义。
 
-## Risk Decision
+## 交付与发布
 
-高风险变更与自主执行之间的人工决策 Seam。只有数据库、资金语义、公共契约、删除、共享组件、外部写入或归属不明会触发；低风险变更不创建记录。
+`dw delivery collect` 从真实应用 XML 生成报告，创建缺失的上线清单草稿，并将代码和证据索引存入 `.workflow/delivery.json`。`dw delivery validate` 与工作台根据实际内容推导就绪状态，`dw done` 仅用于可选交接。
 
-## Delivery Contract
-
-正式交付必须同时具备单元测试报告、JaCoCo 字节码覆盖率报告和发布配置，并绑定相同代码指纹。
-
-## Verification Evidence
-
-由 Surefire/Failsafe 和 JaCoCo 原始报告生成的事实。Agent 不得用计划、估算或手写结论替代工具证据。
-
-## Release Config
-
-描述待发布应用、分支、提交、代码指纹、风险决策、配置、发布顺序、观测和回滚的机器可读清单。最终发布由人确认。
-
-## Architecture Vocabulary
-
-- Module：`risk-decision` 与 `delivery-artifacts` 是 V3 的两个核心模块。
-- Interface：用户主要使用 `dw risk`、`dw delivery`、`dw done` 和控制台。
-- Implementation：Git 快照、XML 解析、Markdown/YAML 生成和状态存储属于内部实现。
-- Depth：少量命令封装完整风险与证据不变量，属于 Deep Interface。
-- Seam：Risk Decision 是自主执行与人工授权的唯一条件式接缝。
-- Adapter：`dw input import`、飞书和领域上下文连接器只负责把外部材料适配到 Workspace。
-- Leverage：三份交付物同时服务 Review、发布核对、审计和后续平台接入。
-- Locality：需求过程记忆留在 `workspace/`，正式证据集中在 `delivery/`，机器状态集中在 `.workflow/`。
+代码指纹包含应用版本、已暂存、未暂存与未跟踪的改动。发布确认还关联两份报告、已批准的风险决定和 `delivery/上线准备/` 下所有文件的路径与内容。只改配置时复用原测试证据。笔记和回放材料不会使发布确认失效。真实发布由人负责。

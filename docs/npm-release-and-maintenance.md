@@ -6,7 +6,7 @@
 
 ## 发布版本记录
 
-- 当前仓库版本：`0.3.0`（Delivery Workflow V3）。
+- 当前仓库版本见根目录的 `package.json`。
 - npm 线上版本以 `npm view delivery-workflow-harness version` 的实时输出为准；不要用本文档代替发布结果验证。
 - 后续每次发布后更新 `CHANGELOG.md`。
 

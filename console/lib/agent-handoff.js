@@ -29,7 +29,7 @@ function createAgentHandoffRuntime(deps) {
 
   async function prepareAgentHandoff(body) {
     const workspacePath = normalizeUserPath(body.workspacePath);
-    const stepId = String(body.stepId || '').trim();
+    const stepId = String(body.stepId || 'execute-delivery').trim();
     const taskId = String(body.taskId || '').trim();
     const agent = body.agent === 'claude' ? 'claude' : 'codex';
     if (!(await exists(path.join(workspacePath, 'AGENTS.md')))) throw new Error('当前目录不是有效 Workspace');
@@ -40,7 +40,7 @@ function createAgentHandoffRuntime(deps) {
     const unit = workflowUnitForStep(workflow, stepId);
     const unitId = unit ? unit.id : '';
     const agentContract = agentContractForStep(stepId);
-    const prompt = await buildAgentCollaborationPrompt(workspacePath, stepId, taskId, agent, { port: body.port });
+    const prompt = await buildAgentCollaborationPrompt(workspacePath, stepId, taskId, agent, { instruction: body.instruction });
     const handoffPath = path.join(workspacePath, HANDOFF_FILE);
     const donePath = path.join(workspacePath, HANDOFF_DONE_FILE);
     assertWithin(workspacePath, handoffPath);
@@ -53,6 +53,7 @@ function createAgentHandoffRuntime(deps) {
       agentRoleId: agentContract ? agentContract.id : '',
       agentRoleName: agentContract ? agentContract.name : '',
       requiredOutputs: agentContract ? agentContract.requiredOutputs : [],
+      deliveryOutputs: definition.outputs || [],
       stepId, taskId, returnStepId,
       sessionKey: agentSessionKey(unitId, stepId, taskId, agent),
       sessionName: buildAgentSessionName(workspacePath, unitId, stepId, taskId, agent),
@@ -67,7 +68,7 @@ function createAgentHandoffRuntime(deps) {
     if (!(await exists(path.join(workspacePath, 'AGENTS.md')))) throw new Error('当前目录不是有效 Workspace');
     const workflow = await readWorkflowDefinition(workspacePath);
     const definition = workflow.steps[stepId];
-    if (!definition) throw new Error(`未知步骤：${stepId}`);
+    if (!definition || definition.kind !== 'agent') throw new Error(`不是 Agent 步骤：${stepId}`);
     const requestedStatus = String(body.status || 'done').trim().toLowerCase();
     const status = requestedStatus === 'ready-for-review' ? 'done' : requestedStatus;
     if (!['done', 'blocked', 'running'].includes(status)) throw new Error('步骤状态仅支持 done、blocked 或 running');
@@ -84,10 +85,10 @@ function createAgentHandoffRuntime(deps) {
       }
     }
     const returnStepId = String(body.returnStepId || '').trim() || findReturnStepId(workflow, stepId);
-    const outputs = Array.isArray(body.outputs) && body.outputs.length ? body.outputs.map(String).filter(Boolean) : (definition.outputs || []);
+    const outputs = Array.isArray(body.outputs) && body.outputs.length ? body.outputs.map(String).filter(Boolean) : (status === 'done' ? definition.outputs || [] : []);
     const payload = {
       stepId, taskId, status, returnStepId, outputs,
-      summary: String(body.summary || (status === 'blocked' ? '当前 Work Run 已暂停，等待风险决策或外部输入。' : '自主交付已完成。')),
+      summary: String(body.summary || (status === 'done' ? '已准备正式交付物。' : '按当前需求继续开发和验证。')),
       nextUrl: `${localConsoleUrl(body.port)}/?workspace=${encodeURIComponent(workspacePath)}&step=${encodeURIComponent(returnStepId)}`,
       createdAt: nowIso(), source: 'delivery-workflow-cli',
     };

@@ -60,7 +60,7 @@ const DEFAULT_PORT = 3040;
 
 function usage() {
   return [
-    'Delivery Workflow V3',
+    'Delivery Workflow V4',
     '',
     'Usage:',
     '  delivery-workflow start [--port 3040] [--no-open] [--foreground]',
@@ -80,11 +80,13 @@ function usage() {
     '  dw skill enable|disable|remove <skill-id> --workspace <path>',
     '  dw risk report --type <type> --scope <text> --impact <text> --rollback <text> --workspace <path>',
     '  dw risk list --workspace <path>',
+    '  dw risk cancel <risk-id> --not-executed --note <text> --workspace <path>',
     '  dw risk approve|reject <risk-id> --note <text> --workspace <path>',
     '  dw delivery collect --workspace <path>',
     '  dw delivery validate --workspace <path>',
     '  dw release approve|reject --note <text> --workspace <path>',
-    '  dw done --step <step-id> [--revision <n>] [--idempotency-key <key>] --workspace <path>',
+    '  dw handoff --workspace <path> [--task <goal>] [--agent codex|claude]',
+    '  dw done --step execute-delivery --workspace <path> (optional)',
     '  dw platform configure --server-url <url> [--token-env DELIVERY_PLATFORM_TOKEN]',
     '  dw platform login',
     '  dw platform status',
@@ -299,6 +301,7 @@ function printNextRecommendation(recommendation) {
   if (recommendation.unitId) {
     console.log(`unit: ${recommendation.unitId}`);
   }
+  for (const advisory of recommendation.advisories || []) console.log(`notice: ${advisory}`);
   for (const blocker of recommendation.blockers || []) {
     console.log(`blocker: ${blocker}`);
   }
@@ -532,12 +535,11 @@ async function commandInit(args) {
   } else {
     console.log('Domain context: not attached (optional)');
   }
-  console.log(`Domain snapshot: ${path.join(workspacePath, 'context', 'domain-summary.md')}`);
+  if (result) console.log(`Domain snapshot: ${path.join(workspacePath, 'context', 'domain-summary.md')}`);
   console.log(`Workspace created: ${workspacePath}`);
   console.log(`Next: cd "${workspacePath}"`);
-  console.log('Then run: codex');
-  console.log('First workflow command: dw next --workspace "."');
-  console.log('Open console: dw open --workspace "."');
+  console.log('在这里直接向 Codex 或 Claude 说明本次目标。目录指引见 AGENTS.md。');
+  console.log('可选工作台：dw start');
 }
 
 async function commandSetup(args) {
@@ -688,7 +690,7 @@ async function commandPrd(args) {
   const ingestion = await ingestPrdSources(workspacePath, [sourceRelativePath]);
   console.log(`input: ${targetPath}`);
   console.log(`markdown: ${ingestion.document.status} (${path.join(workspacePath, ingestion.document.path)})`);
-  console.log(`next: dw next --workspace "${workspacePath}"`);
+  console.log('可直接在当前需求目录继续开发。');
 }
 
 async function commandRisk(args) {
@@ -716,18 +718,18 @@ async function commandRisk(args) {
     });
     console.log(`risk: ${risk.id}`);
     console.log(`status: ${risk.status}`);
-    console.log('work-run: pause before the high-risk change');
+    console.log('仅暂停该操作，其他开发与验证可以继续。');
     return;
   }
-  if (['approve', 'reject'].includes(action)) {
+  if (['approve', 'reject', 'cancel'].includes(action)) {
     const riskId = args._[2] || args.id;
     if (!riskId) throw new Error(`Usage: dw risk ${action} <risk-id> --note <text> --workspace <path>`);
-    const risk = await decideRisk({ workspacePath, riskId, action, note: args.note, operator: args.operator });
+    const risk = await decideRisk({ workspacePath, riskId, action, notExecuted: args['not-executed'], note: args.note, operator: args.operator });
     console.log(`risk: ${risk.id}`);
     console.log(`status: ${risk.status}`);
     return;
   }
-  throw new Error('Usage: dw risk report|list|approve|reject ...');
+  throw new Error('Usage: dw risk report|list|approve|reject|cancel ...');
 }
 
 async function commandDelivery(args) {
@@ -736,7 +738,9 @@ async function commandDelivery(args) {
   if (!workspacePath) throw new Error('Missing workspace. Run inside a Workspace or pass --workspace <path>.');
   if (action === 'collect') {
     const result = await generateDeliveryArtifacts(workspacePath);
-    console.log(`delivery: collected`);
+    console.log('delivery: collected');
+    for (const issue of result.issues) console.log(`issue: ${issue}`);
+    if (result.draftCreated) console.log('请补充上线清单中的变更、验证和回滚信息，再运行 dw delivery validate。');
     console.log(`fingerprint: ${result.snapshot.fingerprint}`);
     for (const file of result.files) console.log(`file: ${path.join(workspacePath, file)}`);
     return;
@@ -767,6 +771,7 @@ async function commandRelease(args) {
     note: args.note,
     operator: args.operator,
     checklist,
+    releaseFingerprint: status.deliveryValidation?.releaseFingerprint,
     revision: status.progress && status.progress.revision,
   }, action);
   console.log(`release: ${result.checkpoint.status}`);
@@ -952,7 +957,7 @@ async function commandStatus(args) {
   if (status.risks) {
     console.log(`risks: ${status.risks.total} total / ${status.risks.unresolved.length} unresolved`);
   }
-  if (status.deliveryValidation) console.log(`delivery: ${status.deliveryValidation.status}`);
+  if (status.deliveryValidation?.status !== 'not-ready') console.log(`delivery: ${status.deliveryValidation.status}`);
   printNextRecommendation(status.nextRecommendation);
   printIndependentActions(status.independentActions);
 }
@@ -975,14 +980,7 @@ async function commandHandoff(args) {
   if (!workspacePath) {
     throw new Error('Missing workspace. Run inside a workspace or pass --workspace <path>.');
   }
-  let stepId = args.step || args.stepId;
-  if (!stepId) {
-    const status = await getWorkspaceStatus(workspacePath);
-    stepId = status.nextRecommendation && status.nextRecommendation.stepId;
-  }
-  if (!stepId) {
-    throw new Error('Missing step. Pass --step <step-id> or run with a workspace that has a next step.');
-  }
+  const stepId = args.step || args.stepId || 'execute-delivery';
   const handoff = await prepareAgentHandoff({
     workspacePath,
     stepId,
@@ -992,11 +990,7 @@ async function commandHandoff(args) {
   });
   console.log(`handoff: ${path.join(handoff.workspacePath, handoff.handoffFile)}`);
   console.log(`step: ${handoff.stepId}`);
-  console.log(`return: ${handoff.returnStepId}`);
-  console.log('');
-  console.log(`Ask AI to read ${handoff.handoffFile}, complete the step, then run:`);
-  const portArg = args.port ? ` --port ${args.port}` : '';
-  console.log(`dw done --workspace "${handoff.workspacePath}" --step ${handoff.stepId} --summary "已完成当前步骤"${portArg}`);
+  console.log(`让 Agent 读取 ${handoff.handoffFile}，说明当前目标即可。日常修改无需回写状态。`);
 }
 
 async function commandDone(args) {

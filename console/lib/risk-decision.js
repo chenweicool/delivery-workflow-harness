@@ -32,7 +32,7 @@ async function readRiskIndex(workspacePathValue) {
   return { workspacePath, filePath, index };
 }
 
-async function writeRiskIndex(workspacePath, filePath, index) {
+async function writeRiskIndex(filePath, index) {
   await ensureDir(path.dirname(filePath));
   await fsp.writeFile(filePath, `${JSON.stringify(index, null, 2)}\n`, 'utf8');
 }
@@ -46,6 +46,10 @@ async function reportRisk(input) {
   const impact = String(input.impact || '').trim();
   const rollback = String(input.rollback || '').trim();
   if (!scope || !impact || !rollback) throw new Error('风险上报必须填写 scope、impact 和 rollback');
+  const existing = index.risks.find((risk) =>
+    risk.status === 'waiting' && risk.type === type && risk.scope === scope &&
+    risk.impact === impact && risk.rollback === rollback);
+  if (existing) return existing;
   const id = `R-${String(index.nextSequence).padStart(3, '0')}`;
   const record = {
     id,
@@ -66,7 +70,7 @@ async function reportRisk(input) {
   index.nextSequence += 1;
   index.risks.push(record);
   index.updatedAt = record.reportedAt;
-  await writeRiskIndex(workspacePath, filePath, index);
+  await writeRiskIndex(filePath, index);
   return record;
 }
 
@@ -77,41 +81,44 @@ async function listRisks(workspacePath) {
 
 async function decideRisk(input) {
   const action = String(input.action || '').trim();
-  if (!['approve', 'reject'].includes(action)) throw new Error('风险决策仅支持 approve 或 reject');
+  if (!['approve', 'reject', 'cancel'].includes(action)) throw new Error('风险决策仅支持 approve、reject 或 cancel');
   const { workspacePath, filePath, index } = await readRiskIndex(input.workspacePath);
   const id = String(input.riskId || input.id || '').trim();
   const position = index.risks.findIndex((risk) => risk.id === id);
   if (position < 0) throw new Error(`风险记录不存在：${id}`);
-  const note = String(input.note || '').trim();
+  const note = typeof input.note === 'string' ? input.note.trim() : '';
   if (!note) throw new Error('风险决策必须填写 note');
-  const record = {
-    ...index.risks[position],
-    status: action === 'approve' ? 'approved' : 'rejected',
-    decision: {
-      action,
-      note,
-      operator: String(input.operator || '').trim() || 'local-user',
-      decidedAt: new Date().toISOString(),
-    },
-  };
+  const previous = index.risks[position];
+  const decision = { action, note, operator: String(input.operator || '').trim() || 'local-user', decidedAt: new Date().toISOString() };
+  let record;
+  if (action === 'cancel') {
+    if (!['waiting', 'rejected'].includes(previous.status)) throw new Error('只能关闭待决或已拒绝的方案');
+    if (input.notExecuted !== true) throw new Error('关闭前须确认方案已放弃且未执行（--not-executed）');
+    record = { ...previous, status: 'cancelled', cancellation: { ...decision, notExecuted: true } };
+  } else {
+    if (previous.status !== 'waiting') throw new Error('只能对待决方案作出决定，已结束的方案不能重新批准');
+    record = { ...previous, status: action === 'approve' ? 'approved' : 'rejected', decision };
+  }
   index.risks[position] = record;
-  index.updatedAt = record.decision.decidedAt;
+  index.updatedAt = decision.decidedAt;
   const recordPath = path.join(workspacePath, riskFile(id));
   assertWithin(workspacePath, recordPath);
   await fsp.writeFile(recordPath, `${JSON.stringify(record, null, 2)}\n`, 'utf8');
-  await writeRiskIndex(workspacePath, filePath, index);
+  await writeRiskIndex(filePath, index);
   return record;
 }
 
 async function riskSummary(workspacePath) {
   const risks = await listRisks(workspacePath);
-  const unresolved = risks.filter((risk) => risk.status !== 'approved');
+  const unresolved = risks.filter((risk) => risk.status !== 'approved' &&
+    !(risk.status === 'cancelled' && risk.cancellation?.notExecuted === true));
   return {
     risks,
     total: risks.length,
     approved: risks.filter((risk) => risk.status === 'approved').length,
     waiting: risks.filter((risk) => risk.status === 'waiting').length,
     rejected: risks.filter((risk) => risk.status === 'rejected').length,
+    cancelled: risks.filter((risk) => risk.status === 'cancelled').length,
     unresolved,
     clear: unresolved.length === 0,
   };
@@ -120,7 +127,7 @@ async function riskSummary(workspacePath) {
 async function assertNoUnresolvedRisks(workspacePath) {
   const summary = await riskSummary(workspacePath);
   if (!summary.clear) {
-    throw new Error(`仍有未批准的风险决策：${summary.unresolved.map((risk) => `${risk.id}/${risk.status}`).join('、')}`);
+    throw new Error(`交付前仍需处理的风险：${summary.unresolved.map((risk) => `${risk.id}/${risk.status}`).join('、')}`);
   }
   return summary;
 }

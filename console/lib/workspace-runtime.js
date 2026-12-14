@@ -8,8 +8,6 @@ const execFileAsync = promisify(execFile);
 
 function createWorkspaceRuntime(deps) {
   const {
-    ROOT_DIR,
-    WORKFLOW_DIR,
     TEMPLATE_DIR,
     DEFAULT_OUTPUT_ROOT,
     exists,
@@ -19,11 +17,9 @@ function createWorkspaceRuntime(deps) {
     sanitizeName,
     isDirectoryEmpty,
     copyRecursive,
-    gitHead,
     gitOutput,
     readToolsConfig,
     resolveTeamDefaultsForWorkspace,
-    ensureWorkflowProgressFiles,
     writeState,
     normalizeAppPaths,
     normalizeApps,
@@ -56,22 +52,6 @@ function demandContextMarkdown(demand) {
   ].join('\n');
 }
 
-function emptyDomainContextMarkdown() {
-  return [
-    '# Domain Context Snapshot',
-    '',
-    'primary_domain:',
-    'attached_domains: 0',
-    '',
-    '## 当前状态',
-    '',
-    '- 当前 Workspace 未关联领域上下文；这不是流程阻塞项。',
-    '- 需求背景优先读取 `context/demand-context.md`、`input/**` 与当前代码。',
-    '- 后续可按需关联领域资料；关联后系统会更新本快照。',
-    '',
-  ].join('\n');
-}
-
 async function ensureDemandContextSnapshot(workspacePath, demand) {
   if (!(await exists(path.join(workspacePath, 'AGENTS.md')))) return;
   const filePath = path.join(workspacePath, 'context', 'demand-context.md');
@@ -94,52 +74,23 @@ async function initWorkspace(demandName, outputRoot, workspacePathValue, demandI
     throw new Error(`目标 workspace 已存在且非空：${targetDir}`);
   }
 
-  await copyRecursive(TEMPLATE_DIR, targetDir);
+  // Copy only entry points. Local drafts and obsolete directories may exist in a source checkout.
+  for (const file of ['AGENTS.md', 'CLAUDE.md', '.workflow/commands/execute-delivery.md']) {
+    await copyRecursive(path.join(TEMPLATE_DIR, file), path.join(targetDir, file));
+  }
   await fsp.writeFile(
     path.join(targetDir, '.workflow', 'workflow.json'),
     JSON.stringify(defaultWorkflowDefinition(), null, 2),
     'utf8',
   );
 
-  const dirs = [
-    'context/rules',
-    'context/skills',
-    'context/rules/linked',
-    'context/skills/linked',
-    'input/assets',
-    'input/source',
-    'input/metadata',
-    'workspace',
-    'delivery',
-    '.workflow/approvals',
-    '.workflow/risks',
-  ];
+  const dirs = ['input/source', 'context', 'apps', 'workspace', 'test', 'delivery'];
   for (const dir of dirs) {
     await ensureDir(path.join(targetDir, dir));
   }
 
   const initializedAt = new Date().toISOString();
   const demand = normalizeDemandConfig(demandInput, initializedAt);
-  const sourceCommit = await gitHead(ROOT_DIR);
-  const knowledgeVersion = [
-    '# Knowledge Snapshot Version',
-    '',
-    `workspace: ${safeDemandName}`,
-    `init_time: ${initializedAt}`,
-    `source_repo: ${path.basename(ROOT_DIR)}`,
-    `source_commit: ${sourceCommit}`,
-    `delivery_workflow_path: ${WORKFLOW_DIR}`,
-    '',
-  ].join('\n');
-  await fsp.writeFile(path.join(targetDir, 'context', 'knowledge-version.md'), knowledgeVersion, 'utf8');
-  await fsp.writeFile(path.join(targetDir, 'context', 'demand-context.md'), demandContextMarkdown(demand), 'utf8');
-  await fsp.writeFile(path.join(targetDir, 'context', 'domain-summary.md'), emptyDomainContextMarkdown(), 'utf8');
-  await fsp.writeFile(
-    path.join(targetDir, '.workflow', 'domain.lock.json'),
-    JSON.stringify({ schemaVersion: 2, primaryDomainRoot: '', domains: [], attachedAt: '' }, null, 2),
-    'utf8',
-  );
-
   const tools = await readToolsConfig();
   const inheritedConfig = await resolveTeamDefaultsForWorkspace(tools, safeDemandName);
   inheritedConfig.skills = [];
@@ -153,7 +104,6 @@ async function initWorkspace(demandName, outputRoot, workspacePathValue, demandI
     feishuDocs: [],
     notes: inheritedConfig.notes || '',
   });
-  await ensureWorkflowProgressFiles(targetDir);
 
   await writeState({ outputRoot: targetRoot, workspacePath: targetDir });
   return targetDir;
@@ -209,21 +159,19 @@ async function ensureImplementationWorktrees(workspacePath, config) {
   const prepared = [];
   for (const app of appPaths) {
     const sourcePath = app.sourcePath;
-    if (!(await exists(path.join(sourcePath, '.git')))) {
-      throw new Error(`应用源目录不是 git 仓库：${sourcePath}`);
-    }
     const appName = app.name || path.basename(sourcePath);
     const targetPath = path.join(workspacePath, app.worktreePath || path.join('apps', appName));
     assertWithin(workspacePath, targetPath);
     const branchName = String(app.featureBranch || '').trim();
-    if (!branchName) {
-      throw new Error(`应用 ${appName} 未填写经研发确认的开发分支，不能创建 worktree`);
-    }
     const targetGitPath = path.join(targetPath, '.git');
     if (await exists(targetGitPath)) {
-      prepared.push({ ...app, sourcePath, worktreePath: targetPath, branchName, created: false });
+      const currentBranch = (await gitOutput(['branch', '--show-current'], targetPath)).trim();
+      if (branchName && branchName !== currentBranch) throw new Error(`应用 ${appName} 当前工作树与指定分支 ${branchName} 不一致`);
+      prepared.push({ ...app, sourcePath, worktreePath: targetPath, branchName: currentBranch, created: false });
       continue;
     }
+    if (!(await exists(path.join(sourcePath, '.git')))) throw new Error(`应用源目录不是 git 仓库：${sourcePath}`);
+    if (!branchName) throw new Error(`应用 ${appName} 未填写开发分支，无法创建 worktree`);
     if (await exists(targetPath)) {
       const entries = await fsp.readdir(targetPath);
       if (entries.length > 0) {
@@ -275,6 +223,7 @@ async function getAppAccessStates(workspacePath, config) {
     states.push({
       name: app.name,
       sourcePath,
+      referenceOnly: app.referenceOnly,
       sourceExists: Boolean(sourcePath && await exists(sourcePath)),
       sourceIsGit: Boolean(sourcePath && await exists(path.join(sourcePath, '.git'))),
       worktreePath,
@@ -295,7 +244,7 @@ async function getAppAccessStates(workspacePath, config) {
 async function writeWorkspaceConfig(workspacePath, nextConfig) {
   const workflowDir = path.join(workspacePath, '.workflow');
   await ensureDir(workflowDir);
-  const current = await readWorkspaceConfig(workspacePath);
+  const current = await readWorkspaceConfig(workspacePath, { ensureSnapshots: false });
   const nextAppPaths = Object.prototype.hasOwnProperty.call(nextConfig, 'appPaths')
     ? normalizeAppPaths(nextConfig.appPaths)
     : normalizeAppPaths(current.appPaths);

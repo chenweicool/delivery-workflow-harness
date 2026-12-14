@@ -1,6 +1,13 @@
 # Changelog
 
-## Unreleased
+## 0.4.0 · 2026-12-14
+
+- New V4 workspaces use a short agent brief and an optional `test/` directory. Development does not require process files or a completion command.
+- Prepare two XML-derived reports and one editable release checklist. Recollection preserves the checklist and its attachments.
+- Verify release decisions against the current code, evidence and release files. Cancel abandoned, unexecuted proposals without erasing their decisions.
+- Earlier workspace layouts remain unchanged. Use their matching CLI for delivery.
+
+## Earlier unreleased notes
 
 - Added independent quick and controlled patch records so user-authorized local fixes no longer reopen or block on an unrelated mainline checkpoint.
 - Kept high-risk triggers (database, financial logic, API contract, deletion, shared component, unknown ownership) out of the quick path; controlled patches require recorded impact and verification.

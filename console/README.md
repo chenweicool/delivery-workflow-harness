@@ -1,17 +1,8 @@
-# Delivery Workflow V3 Console
+# Delivery Workflow 控制台
 
-Node.js 本地控制台，用于创建 V3 Workspace、查看自主 Work Run、风险决策、三份正式交付物和最终人工发布确认。
+在仓库根目录运行 `npm start`，默认地址为 `http://127.0.0.1:3040`。
 
-```powershell
-npm run start
-```
-
-默认地址为 `http://127.0.0.1:3040`。
-
-控制台遵循以下边界：
-
-- 普通需求变动和缺陷不创建额外固定阶段。
-- 高风险通过 Risk Decision 条件式暂停。
-- 单测和覆盖率必须来自 Surefire/Failsafe 与 JaCoCo XML。
-- Skill 只有用户显式安装并启用后才进入 Workspace。
-- 最终发布确认只记录授权，不自动执行真实发布。
+- 一个目录对应一个需求。复制当前上下文后补充目标即可，日常开发无需维护流程进度。
+- 开发与验证页可查看工作区、测试材料和待决事项。仅在用户显式安装且启用后显示 Skill。
+- 按需准备交付。报告来自 Surefire/Failsafe 和 JaCoCo XML。上线清单与本次配置附件由团队维护。
+- 确认绑定当时核对的代码、报告、风险决定和上线内容。确认只记录授权，未执行部署。

@@ -79,14 +79,13 @@ const {
   createAgentRunnerRuntime,
 } = require('./lib/agent-runner');
 const {
-  createAgentAdjustmentRuntime,
+  buildAiAdjustmentPrompt,
 } = require('./lib/agent-adjustment');
 const {
   getPackageUpdateStatus,
   installPackageUpdate,
 } = require('./lib/package-update');
 const {
-  WORKFLOW_PROGRESS_FILE,
   createWorkflowProgressRuntime,
 } = require('./lib/workflow-progress');
 const {
@@ -110,7 +109,6 @@ const workflowRuntime = require('./lib/workflow');
 const {
   workflowStepSequence,
   workflowUnitForStep,
-  workflowStepPosition,
   progressMarkdown,
 } = workflowRuntime;
 const {
@@ -169,7 +167,6 @@ const MAX_JSON_BODY = 5 * 1024 * 1024;
 const MAX_UPLOAD_BODY = 100 * 1024 * 1024;
 const RUNS_DIR_NAME = 'runs';
 const RUN_LOG_PREVIEW_BYTES = 512 * 1024;
-const AI_ADJUSTMENTS_FILE = 'tasks/process/ai-adjustments.md';
 const KNOWN_FACTS_FILE = 'design/known-facts.md';
 const TECHNICAL_REVIEW_FILE = 'design/process/technical-review.md';
 const TASK_CONFIRMATION_FILE = 'tasks/process/task-confirmation.md';
@@ -198,7 +195,6 @@ const {
 const {
   readWorkflowProgress,
   writeWorkflowProgress,
-  ensureWorkflowProgressFiles,
 } = createWorkflowProgressRuntime({
   assertWithin,
   ensureDir,
@@ -249,8 +245,6 @@ const {
   getAppAccessStates,
   writeWorkspaceConfig,
 } = createWorkspaceRuntime({
-  ROOT_DIR,
-  WORKFLOW_DIR,
   TEMPLATE_DIR,
   DEFAULT_OUTPUT_ROOT,
   exists,
@@ -260,11 +254,9 @@ const {
   sanitizeName,
   isDirectoryEmpty,
   copyRecursive,
-  gitHead,
   gitOutput,
   readToolsConfig,
   resolveTeamDefaultsForWorkspace,
-  ensureWorkflowProgressFiles,
   writeState,
   normalizeAppPaths,
   normalizeApps,
@@ -369,43 +361,12 @@ const {
   nowIso,
 });
 const {
-  buildAiAdjustmentPrompt,
-  appendAiAdjustmentRecord,
-} = createAgentAdjustmentRuntime({
-  normalizeApps,
-  listRuns,
-  readWorkspaceTextIfExists,
-  truncateText,
-  formatCapabilitiesForPrompt,
-  assertWithin,
-  ensureDir,
-  nowIso,
-  AI_ADJUSTMENTS_FILE,
-});
-const {
   buildAgentCollaborationPrompt,
 } = createAgentPromptRuntime({
   normalizeUserPath,
   readWorkflowDefinition,
-  ensureWorkflowProgressFiles,
-  readWorkflowProgress: (...args) => progressApi.readWorkflowProgress(...args),
-  assertTaskAllowedForImplementation,
-  workflowStepPosition,
-  workflowStepSequence,
   readWorkspaceConfig,
-  shouldExposeAppContextForStep,
-  readToolsConfig,
-  linkConfiguredCapabilities,
-  routeCapabilitiesForStep,
-  capabilityDisplayName,
-  agentContractForStep,
-  localConsoleUrl,
-  getImplementationTargets,
-  collectDiffSummary,
-  readWorkspaceTextFileIfExists,
-  truncateText,
-  WORKFLOW_PROGRESS_FILE,
-  HANDOFF_DONE_FILE,
+  riskSummary,
 });
 const {
   prepareAgentHandoff,
@@ -1247,7 +1208,6 @@ async function resolveTeamDefaultsForWorkspace(tools, demandName) {
   const profile = team.profile || {};
   const branchPattern = String(profile.branchPattern || '').trim();
   const apps = resolveProfileApps(profile.apps, team.appIndex, tools, demandName, branchPattern);
-  const skills = normalizeTextList(profile.skills).map((item) => resolveOptionalRootPath(root, item));
   const rules = normalizeTextList(profile.rules).map((item) => resolveOptionalRootPath(root, item));
   const capabilities = resolveProfileCapabilities(profile, root);
   const knowledge = normalizeNamedPaths(profile.knowledge).map((item) => ({
@@ -1333,6 +1293,12 @@ async function startAgentRun(body) {
     ? { ...config }
     : { ...config, appPaths: [], apps: [] };
   let preparedWorktrees = [];
+  if (stepId === 'execute-delivery') {
+    // Worktrees are already inside this workspace. Do not grant access to unrelated source checkouts.
+    const states = await getAppAccessStates(workspacePath, config);
+    runConfig.appPaths = states.filter((app) => !app.worktreeExists && !app.referenceOnly)
+      .map((app) => ({ name: app.name, path: app.sourcePath }));
+  }
   if (stepId === '06-implement-task') {
     preparedWorktrees = await ensureImplementationWorktrees(workspacePath, config);
     runConfig.appPaths = preparedWorktrees.map((item) => ({
@@ -1343,7 +1309,9 @@ async function startAgentRun(body) {
   const tools = await readToolsConfig();
   const capabilities = await linkConfiguredCapabilities(workspacePath, tools, config);
   const routedCapabilities = await routeCapabilitiesForStep(workspacePath, stepId, capabilities, workflow);
-  const prompt = await buildPrompt(workspacePath, stepId, taskId, runConfig, routedCapabilities);
+  const prompt = stepId === 'execute-delivery'
+    ? await buildAgentCollaborationPrompt(workspacePath, stepId, taskId, executor, { instruction: body.instruction })
+    : await buildPrompt(workspacePath, stepId, taskId, runConfig, routedCapabilities);
   const capabilityAccessDirs = [
     ...await collectCapabilityAccessDirs(workspacePath, routedCapabilities.enabled),
     ...knowledgeAccessDirs(runConfig),
@@ -1366,7 +1334,7 @@ async function startAgentRun(body) {
     executor,
     status: 'running',
     workspacePath,
-    taskId: stepId === '06-implement-task' ? taskId.toUpperCase() : '',
+    taskId: stepId === '06-implement-task' ? taskId.toUpperCase() : taskId,
     promptFile: path.relative(workspacePath, promptFile).replace(/\\/g, '/'),
     logFile: path.relative(workspacePath, logFile).replace(/\\/g, '/'),
     command: [commandSpec.command, ...commandSpec.args].join(' '),
@@ -1644,9 +1612,11 @@ async function startAiAdjustmentRun(body) {
   }
 
   const config = await readWorkspaceConfig(workspacePath);
-  const preparedWorktrees = await ensureImplementationWorktrees(workspacePath, config);
   const selectedAppName = String(body.appName || '').trim();
-  const targetApps = preparedWorktrees.filter((app) => !selectedAppName || app.name === selectedAppName);
+  const states = await getAppAccessStates(workspacePath, config);
+  const selected = config.apps.filter((app, index) => selectedAppName ? app.name === selectedAppName
+    : states[index].worktreeExists || (!app.referenceOnly && app.featureBranch));
+  const targetApps = await ensureImplementationWorktrees(workspacePath, { ...config, apps: selected, appPaths: [] });
   if (!targetApps.length) {
     throw new Error(selectedAppName ? `未找到应用：${selectedAppName}` : '未配置可调整的应用 worktree');
   }
@@ -1661,8 +1631,9 @@ async function startAiAdjustmentRun(body) {
   const tools = await readToolsConfig();
   const workflow = await readWorkflowDefinition(workspacePath);
   const capabilities = await linkConfiguredCapabilities(workspacePath, tools, config);
-  const routedCapabilities = await routeCapabilitiesForStep(workspacePath, '06-implement-task', capabilities, workflow);
-  const prompt = await buildAiAdjustmentPrompt(workspacePath, body, runConfig, targetApps, diffSummary, routedCapabilities);
+  const routedCapabilities = await routeCapabilitiesForStep(workspacePath, 'execute-delivery', capabilities, workflow);
+  const context = await buildAgentCollaborationPrompt(workspacePath, 'execute-delivery', body.taskId, executor);
+  const prompt = buildAiAdjustmentPrompt(context, instruction, targetApps, diffSummary);
   const capabilityAccessDirs = [
     ...await collectCapabilityAccessDirs(workspacePath, routedCapabilities.enabled),
     ...knowledgeAccessDirs(config),
@@ -1676,12 +1647,11 @@ async function startAiAdjustmentRun(body) {
   assertWithin(workspacePath, logFile);
   assertWithin(workspacePath, promptFile);
   await fsp.writeFile(promptFile, prompt, 'utf8');
-  await appendAiAdjustmentRecord(workspacePath, body, runId, targetApps);
 
   const commandSpec = buildExecutorCommand(executor, workspacePath, runConfig.appPaths, capabilityAccessDirs, tools);
   const meta = {
     runId,
-    unitId: 'design-to-code',
+    unitId: 'work-run',
     stepId: 'ai-adjust',
     executor,
     status: 'running',
@@ -1796,10 +1766,7 @@ function capabilitiesMarkdown(snapshot) {
     '',
     '## 使用约束',
     '',
-    '- 开始工作前先阅读 `AGENTS.md`、`context/demand-context.md`、`input/request.md`（若存在）、`context/domain-summary.md` 和本文件。',
-    '- 只有通过 `dw skill install` 显式安装且 enabled 的 Skill 才可使用；Skill 为目录时先读其中的 `SKILL.md`。',
-    '- 未安装或 `unavailable` 的 Skill 不是阻塞条件；继续使用当前代码和通用工具完成 Work Run。',
-    '- Rule 约束当前交付，但不能把 V3 重新扩展成固定阶段流水线。',
+    '- 根据当前目标按需查阅规则和资料。仅使用显式安装且已启用的 Skill，缺少推荐能力时可继续开发。',
     snapshot.notes ? `\n## 团队补充约束\n\n${snapshot.notes}` : '',
     '',
   ].join('\n');
@@ -1820,6 +1787,8 @@ async function refreshWorkspaceCapabilities(workspacePathValue) {
     rules: resolved.rules || [],
     notes: resolved.notes || '',
   };
+  if (!snapshot.skills.length && !snapshot.rules.length && !snapshot.notes &&
+      !await exists(path.join(workspacePath, CAPABILITY_LOCK_FILE))) return snapshot;
   await writeWorkspaceJsonFile(workspacePath, CAPABILITY_LOCK_FILE, snapshot);
   await writeWorkspaceTextFile(workspacePath, CAPABILITY_SUMMARY_FILE, capabilitiesMarkdown(snapshot));
   return snapshot;
@@ -3023,8 +2992,13 @@ async function route(req, res) {
 
     if (req.method === 'GET' && url.pathname === '/api/prompt') {
       const workspacePath = normalizeUserPath(url.searchParams.get('workspacePath'));
+      const stepId = url.searchParams.get('stepId') || 'execute-delivery';
+      if (stepId === 'execute-delivery') {
+        const prompt = await buildAgentCollaborationPrompt(workspacePath, stepId, url.searchParams.get('taskId'), url.searchParams.get('agent'));
+        sendJson(res, 200, { prompt });
+        return;
+      }
       const tools = await readToolsConfig();
-      const stepId = url.searchParams.get('stepId');
       const config = workspacePath && await exists(path.join(workspacePath, 'AGENTS.md'))
         ? await readWorkspaceConfig(workspacePath)
         : null;
@@ -3164,10 +3138,9 @@ async function route(req, res) {
     if (req.method === 'GET' && url.pathname === '/api/agent/prompt') {
       const prompt = await buildAgentCollaborationPrompt(
         url.searchParams.get('workspacePath'),
-        url.searchParams.get('stepId'),
+        url.searchParams.get('stepId') || 'execute-delivery',
         url.searchParams.get('taskId'),
         url.searchParams.get('agent'),
-        { port: url.searchParams.get('port') }
       );
       sendJson(res, 200, { prompt });
       return;

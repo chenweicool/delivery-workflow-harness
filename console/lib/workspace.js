@@ -9,6 +9,7 @@ function defaultAppConfig(app) {
     name: safeName,
     projectId: String(app.projectId || '').trim(),
     sourcePath,
+    referenceOnly: app.referenceOnly === true,
     worktreePath: app.worktreePath || `apps/${safeName}`,
     baseBranch: app.baseBranch || '',
     // 分支必须在研发确认后由需求配置显式提供，禁止注入个人名称作为默认值。

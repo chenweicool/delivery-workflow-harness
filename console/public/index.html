@@ -42,22 +42,14 @@
             <div class="card-heading">
               <div>
                 <h2>创建需求 Workspace</h2>
-                <p>需求、补充上下文和当前代码是主要依据；领域资料可按需增强。创建后，Agent 在一个 Work Run 内自主推进到三份正式交付物。</p>
+                <p>每个需求使用独立目录。创建后直接开始开发，测试材料与上线准备按需整理。</p>
               </div>
             </div>
             <div class="step-grid">
               <section class="setup-step">
                 <span class="step-number">1</span>
-                <h3>关联领域上下文（可选）</h3>
-                <p>用于补充领域白皮书、代码入口和执行约束。可以暂不添加，后续再按需挂载。</p>
-                <label><span>Git 地址或本地目录</span><input id="domainRoot" placeholder="粘贴 Git 地址，或输入本地目录" /></label>
-                <div class="picker-row"><button id="chooseDomainBtn" type="button">浏览并添加本地目录</button><button id="addDomainSourceBtn" class="primary" type="button">添加输入的地址</button></div>
-                <div id="domainSourceList" class="domain-source-list"><span class="domain-source-empty">尚未添加领域上下文</span></div>
-              </section>
-              <section class="setup-step">
-                <span class="step-number">2</span>
                 <h3>输入需求</h3>
-                <p>需求名称用于创建独立 Workspace；项目目录由工作台设置提供，也可在创建时临时调整。</p>
+                <p>每个需求使用独立目录。可以调整本次创建的位置。</p>
                 <label><span>需求名称</span><input id="demandName" placeholder="例如：negative-bill-export" /></label>
                 <label><span>需求链接</span><input id="demandUrl" type="url" placeholder="例如：https://ones.example.com/project/demand/123" /></label>
                 <label><span>补充上下文（可选）</span><textarea id="demandContext" rows="5" maxlength="20000" placeholder="例如：业务背景、当前痛点、相关系统、明确约束、历史决定或需要重点关注的风险。"></textarea></label>
@@ -67,36 +59,43 @@
                 <label><span>交付视角</span><select id="perspective"><option value="backend" selected>后端研发（默认）</option><option value="frontend">前端研发</option><option value="qa">测试验证</option><option value="ops">运维发布</option></select></label>
               </section>
               <section class="setup-step optional">
-                <span class="step-number">3</span>
+                <span class="step-number">2</span>
                 <h3>导入需求材料</h3>
                 <p>可选。可上传本地材料，也可填写独立的飞书需求链接自动读取。</p>
                 <label><span>飞书需求链接（可选）</span><input id="feishuPrdUrl" type="url" placeholder="例如：https://xxx.feishu.cn/wiki/..." /></label>
                 <div id="feishuPrdHint" class="source-hint">
                   <strong>独立的需求来源</strong>
-                  <span>这里只填写飞书 docx/wiki 文档地址，不会覆盖第 2 步的需求追溯链接。</span>
+                  <span>这里只填写飞书 docx/wiki 文档地址，不会覆盖需求追溯链接。</span>
                 </div>
                 <label><span>本地需求材料</span><input id="initialPrdFiles" type="file" multiple /></label>
               </section>
+              <section class="setup-step optional">
+                <span class="step-number">3</span>
+                <h3>关联领域上下文（可选）</h3>
+                <p>用于补充领域白皮书、代码入口和执行约束。可以暂不添加，后续再按需挂载。</p>
+                <label><span>Git 地址或本地目录</span><input id="domainRoot" placeholder="粘贴 Git 地址，或输入本地目录" /></label>
+                <div class="picker-row"><button id="chooseDomainBtn" type="button">浏览并添加本地目录</button><button id="addDomainSourceBtn" class="primary" type="button">添加输入的地址</button></div>
+                <div id="domainSourceList" class="domain-source-list"><span class="domain-source-empty">尚未添加领域上下文</span></div>
+              </section>
             </div>
-            <div class="start-footer"><p>无需知识库也可创建；关联领域资料后，会作为当前需求的补充上下文，不会自动启用其中推荐的 Skill。</p><button id="createWorkspaceBtn" class="primary" type="button">创建需求 Workspace</button></div>
+            <div class="start-footer"><p>无需关联知识库即可创建。推荐 Skill 默认关闭。</p><button id="createWorkspaceBtn" class="primary" type="button">创建需求 Workspace</button></div>
           </section>
 
           <section id="workspaceScreen" class="hidden">
             <section class="card action-guide">
               <div>
-                <span class="section-kicker">下一步执行指引</span>
-                <h2 id="nextTitle">正在加载当前阶段</h2>
+                <span class="section-kicker">当前需求</span>
+                <h2 id="nextTitle">正在读取工作区</h2>
                 <p id="nextDescription"></p>
-                <ol class="action-guide-steps"><li>在 Codex 或 Claude 中打开当前 Workspace。</li><li>读取 <code>AGENTS.md</code>、<code>CLAUDE.md</code> 与 <code>.workflow/commands/README.md</code>。</li><li>执行 <code id="nextCommandFile">当前阶段命令</code>，完成后回写进度和正式产物。</li></ol>
+                <small>查看 <code id="nextCommandFile">AGENTS.md</code></small>
               </div>
-              <div class="action-guide-actions"><button id="copyActionBtn" class="primary" type="button">复制执行指令</button><small>将指令粘贴到 Codex 或 Claude 后执行。</small></div>
+              <div class="action-guide-actions"><button id="copyActionBtn" class="primary" type="button">复制需求上下文</button><small>粘贴到 Agent 后补充当前目标。</small></div>
             </section>
             <nav class="workspace-tabs" aria-label="需求视图">
               <button class="workspace-tab active" data-view="overview" type="button">概览</button>
               <button class="workspace-tab" data-view="context" type="button">需求资料</button>
-              <button class="workspace-tab" data-view="development" type="button">自主交付</button>
-              <button class="workspace-tab" data-view="verification" type="button">验证与确认</button>
-              <button class="workspace-tab" data-view="delivery" type="button">正式交付物</button>
+              <button class="workspace-tab" data-view="development" type="button">开发与验证</button>
+              <button class="workspace-tab" data-view="delivery" type="button">交付与确认</button>
             </nav>
 
             <section id="overviewView" class="view-panel">
@@ -109,12 +108,11 @@
               <div class="context-grid context-grid-primary"><section id="domainCard" class="card context-card"></section><section id="capabilitiesCard" class="card context-card capabilities-card"></section></div>
               <div class="context-grid context-grid-secondary"><section id="prdCard" class="card context-card"></section></div>
               <details class="card execution-config">
-                <summary><span>本需求执行配置</span><small>交付视角、代码上下文和分支建议</small></summary>
+                <summary><span>本需求执行配置</span><small>交付视角和分支建议</small></summary>
                 <div class="execution-config-content">
                   <div class="delivery-config-grid">
                     <label><span>交付视角</span><select id="deliveryPerspective"><option value="backend">后端研发</option><option value="frontend">前端研发</option><option value="qa">测试验证</option><option value="ops">运维发布</option></select></label>
                     <label><span>建议分支格式</span><input id="deliveryBranchPattern" placeholder="例如：feature/{demand}" /></label>
-                    <label class="checkbox-field"><input id="loadAppContextForClarification" type="checkbox" /><span>自主交付开始时加载应用代码上下文</span></label>
                   </div>
                   <div class="delivery-config-actions"><button id="saveDeliveryConfigBtn" class="primary" type="button">保存执行配置</button></div>
                 </div>
@@ -122,21 +120,22 @@
             </section>
 
             <section id="developmentView" class="view-panel hidden">
-              <section class="section-heading"><div><h2>自主交付</h2></div><p>Agent 以单个行为为切片循环测试、实现、Review 和修复；只有高风险决策会暂停。</p></section>
+              <section class="section-heading"><div><h2>开发与验证</h2></div><p>按当前需求直接修改并验证。待确认事项只暂停相关操作。</p></section>
               <section id="developmentCards" class="delivery-grid delivery-grid-secondary"></section>
-              <section class="card development-apps-card"><h3>应用与分支</h3><p>三份交付物会绑定这里的实际代码提交和工作区指纹。</p><div id="deliveryApps" class="delivery-apps-list"></div></section>
-            </section>
-
-            <section id="verificationView" class="view-panel hidden">
-              <section class="section-heading"><div><h2>验证与发布确认</h2></div><p>单元测试和 JaCoCo 字节码覆盖率来自真实工具报告；最终发布由人确认。</p></section>
-              <section id="verificationCards" class="delivery-grid delivery-grid-secondary"></section>
-              <section class="section-heading gate-heading"><div><h3>发布确认</h3></div><p>三份交付物、当前代码指纹和风险决策一致后开放人工确认。</p></section>
-              <section id="gatesPanel" class="gate-list"></section>
+              <section class="card development-apps-card"><h3>应用与分支</h3><p>交付时采集应用提交和本地改动。</p><div id="deliveryApps" class="delivery-apps-list"></div></section>
             </section>
 
             <section id="deliveryView" class="view-panel hidden">
-              <section class="section-heading"><div><h2>正式交付物</h2></div><p>最终只强制要求单元测试报告、JaCoCo 字节码覆盖率报告和发布配置。</p></section>
+              <section class="section-heading">
+                <div><h2>正式交付物</h2><p>测试完成后采集 XML。只修改上线清单或附件时，刷新核验即可。</p></div>
+                <div class="card-actions">
+                  <button id="refreshDeliveryBtn" type="button">刷新核验</button>
+                  <button id="collectDeliveryBtn" type="button">采集报告</button>
+                </div>
+              </section>
               <section id="deliveryResultCards" class="delivery-grid delivery-grid-secondary"></section>
+              <section class="section-heading gate-heading"><div><h3>发布确认</h3></div><p>人工确认只记录决定，不会触发发布。</p></section>
+              <section id="gatesPanel" class="gate-list"></section>
             </section>
           </section>
 
@@ -161,7 +160,7 @@
                 </section>
                 <section class="settings-panel hidden" data-settings-panel="capabilities">
                   <h2>全局 Skills 与 Rules</h2>
-                  <p>维护团队通用能力与约束。保存后将写入后续需求的能力快照。</p>
+                  <p>全局 Skill 列表供参考。只有在当前需求显式安装并启用的 Skill 才会进入 Agent 指引。</p>
                   <label><span>全局 Skills</span><textarea id="globalSkills" rows="7" placeholder="每行一个本机路径"></textarea></label>
                   <label><span>全局 Rules</span><textarea id="globalRules" rows="7" placeholder="每行一个本机路径"></textarea></label>
                   <label><span>团队补充约束（可选）</span><textarea id="globalNotes" rows="4" placeholder="例如：涉及数据库变更时，技术方案须明确表结构影响和回退方案。"></textarea></label>

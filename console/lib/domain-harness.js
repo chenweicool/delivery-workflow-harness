@@ -244,7 +244,7 @@ function createDomainHarnessRuntime(deps) {
     const memoryDocuments = (context.memoryDocuments || []).map((item) => `- ${item}`);
     const catalogDocuments = (context.catalogDocuments || []).map((item) => `- ${item}`);
     const rules = (context.rules || []).map((item) => `- ${item}`);
-    const skills = (context.skills || []).map((item) => `- ${item.relativePath}${item.exists ? '' : '（未找到）'}`);
+    const skills = (context.skills || []).map((item) => typeof item === 'string' ? `- ${item}` : `- ${item.relativePath}${item.exists ? '' : '（未找到）'}`);
     const repositories = (context.codeRepositories || []).map((item) => [
       `- ${item.name || item.id}${item.layer ? `（${item.layer}）` : ''}`,
       item.description ? `：${item.description}` : '',
@@ -260,16 +260,13 @@ function createDomainHarnessRuntime(deps) {
       `manifest: .module-manifest.yaml`,
       `attached_at: ${context.attachedAt || context.inspectedAt || ''}`,
       '',
-      '## 阅读顺序',
+      '## 按需查阅',
       '',
-      '1. 先读 PRD，确认目标行为和验收口径。',
-      '2. 再读领域 Catalog，按业务场景、数据对象和运行时边界缩小影响范围。',
-      '3. 再读产品白皮书与领域记忆，理解领域边界和历史风险。',
-      '4. 必须回读本地可用代码，确认当前入口、真实约束和实现影响。',
-      '5. Graphify 仅用于缩小检索范围，命中后仍需回读源码。',
+      '- 根据本次目标选择 PRD、领域资料和代码。简单修复可直接定位相关代码与测试。',
+      '- Catalog、历史记录和 Graphify 用于定位线索，实际行为以对应版本的源码和测试为准。',
       '',
       '## 领域 Catalog',
-      catalogDocuments.join('\n') || '- 未发现；不得因缺失跳过 PRD、代码和人工确认。',
+      catalogDocuments.join('\n') || '- 未发现',
       '',
       '## 产品文档',
       productDocuments.join('\n') || '- 未发现',
@@ -283,7 +280,7 @@ function createDomainHarnessRuntime(deps) {
       '## 领域 Rules',
       rules.join('\n') || '- 未发现',
       '',
-      '## 领域 Skills',
+      '## 领域推荐 Skills（需用户显式安装并启用）',
       skills.join('\n') || '- 未发现',
       '',
       '## Graphify',
@@ -328,8 +325,8 @@ function createDomainHarnessRuntime(deps) {
       '',
       '## 使用规则',
       '',
-      '- 主领域上下文定义当前需求的主要领域边界；参考领域只作为交叉影响和复用依据。',
-      '- PRD、人工确认与当前代码优先于任意领域快照；冲突必须记录并转人工确认。',
+      '- 主领域提供主要业务背景，参考领域用于排查交叉影响。',
+      '- 以需求、已确认决定和当前代码为准，仅对仍有歧义的关键决策请求确认。',
       '',
       ...sections,
     ].join('\n');
@@ -364,9 +361,10 @@ function createDomainHarnessRuntime(deps) {
         sourcePath: item.sourcePath,
         repoKey: item.id || item.name,
         role: item.description,
+        referenceOnly: true,
         type: 'java-backend',
       }));
-    const apps = Array.from(new Map([...(current.apps || []), ...localApps].map((item) => [
+    const apps = Array.from(new Map([...localApps, ...(current.apps || [])].map((item) => [
       `${String(item.name || '').toLowerCase()}|${String(item.sourcePath || '').toLowerCase()}`,
       item,
     ])).values());

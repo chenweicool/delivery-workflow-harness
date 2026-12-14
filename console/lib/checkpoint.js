@@ -14,7 +14,7 @@ function createCheckpointRuntime(deps) {
     validateDeliveryArtifacts,
   } = deps;
 
-  async function getCheckpointState(workspacePath, definition) {
+  async function getCheckpointState(workspacePath, definition, currentValidation) {
     if (!definition || definition.kind !== 'manual') return null;
     const approval = await readJsonFileIfExists(workspacePath, definition.approvalFile);
     const rejection = await readJsonFileIfExists(workspacePath, definition.rejectionFile);
@@ -23,10 +23,10 @@ function createCheckpointRuntime(deps) {
     if (approval && approval.status === 'superseded') status = 'superseded';
     if (approval && definition.approvalFile === '.workflow/approvals/release.approved.json') {
       try {
-        const validation = await validateDeliveryArtifacts(workspacePath);
-        if (validation.status !== 'ready' || approval.deliveryFingerprint !== validation.snapshot.fingerprint) {
+        const validation = currentValidation || await validateDeliveryArtifacts(workspacePath);
+        if (validation.status !== 'ready' || approval.releaseFingerprint !== validation.releaseFingerprint) {
           status = 'stale';
-          staleReason = validation.issues.join('、') || '发布确认绑定的代码指纹已变化。';
+          staleReason = validation.issues.join('、') || '报告、上线清单、附件或风险决定已变动，请重新确认发布。';
         }
       } catch (error) {
         status = 'stale';
@@ -75,20 +75,29 @@ function createCheckpointRuntime(deps) {
       deliveryValidation = await validateDeliveryArtifacts(workspacePath);
       if (deliveryValidation.status !== 'ready') throw new Error(`发布确认前交付物校验未通过：${deliveryValidation.issues.join('、')}`);
     }
+    if (deliveryValidation && body.releaseFingerprint !== deliveryValidation.releaseFingerprint) {
+      const conflict = new Error('待确认的交付内容已变化，请刷新后重新核对');
+      conflict.statusCode = 409;
+      throw conflict;
+    }
     const payload = {
       stepId, action, status: action === 'approve' ? 'approved' : 'rejected', operator, note,
       reviewFiles, checklistTemplate: requiredChecklist, checklist,
+      releaseFingerprint: deliveryValidation?.releaseFingerprint || '',
       deliveryFingerprint: deliveryValidation ? deliveryValidation.snapshot.fingerprint : '',
       createdAt: nowIso(),
     };
     const summary = note || (action === 'approve' ? '人工确认发布' : '人工退回修改');
     const transition = await transitionSteps({
       workspacePath, workflow, eventType: 'manual-checkpoint',
-      transitions: [{ stepId, status: action === 'approve' ? 'done' : 'rejected', summary }],
+      transitions: [
+        ...(deliveryValidation ? [{ stepId: 'execute-delivery', status: 'done', summary: '当前交付物已核验' }] : []),
+        { stepId, status: action === 'approve' ? 'done' : 'rejected', summary },
+      ],
       actor: operator,
       expectedRevision: body.expectedRevision === undefined ? body.revision : body.expectedRevision,
       idempotencyKey: String(body.idempotencyKey || body.idempotency || '').trim(),
-      metadata: { action, approvalFile: definition.approvalFile || '', rejectionFile: definition.rejectionFile || '', deliveryFingerprint: payload.deliveryFingerprint },
+      metadata: { action, approvalFile: definition.approvalFile || '', rejectionFile: definition.rejectionFile || '', deliveryFingerprint: payload.deliveryFingerprint, releaseFingerprint: payload.releaseFingerprint },
       beforeCommit: async () => {
         if (action === 'approve') {
           await writeWorkspaceJsonFile(workspacePath, definition.approvalFile, payload);

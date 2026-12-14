@@ -16,7 +16,7 @@
       "name": "Word PRD to Markdown",
       "path": "skills/prd-word-to-md",
       "capabilityTypes": ["prd-convert"],
-      "appliesToSteps": ["import-prd", "01-clarify-requirement"],
+      "appliesToSteps": ["execute-delivery"],
       "description": "Convert Word PRD material into workspace Markdown."
     },
     {
@@ -33,7 +33,7 @@
       "name": "API documentation generation",
       "path": "skills/api-doc-generation",
       "capabilityTypes": ["api-doc"],
-      "appliesToSteps": ["02-generate-technical-design", "06-implement-task"],
+      "appliesToSteps": ["execute-delivery"],
       "description": "Generate API and DTO impact documentation."
     },
     {
@@ -42,7 +42,7 @@
       "name": "Database change review",
       "path": "rules/review-risk.md",
       "capabilityTypes": ["code-review"],
-      "appliesToSteps": ["07-review-code", "06-generate-unit-tests"],
+      "appliesToSteps": ["execute-delivery"],
       "description": "Review data consistency, rollback, and regression risks."
     }
   ],

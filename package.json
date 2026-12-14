@@ -1,6 +1,6 @@
 {
   "name": "delivery-workflow-harness",
-  "version": "0.3.1",
+  "version": "0.4.0",
   "description": "Local AI development workbench for outcome-driven software delivery.",
   "homepage": "https://github.com/chenweicool/delivery-workflow-harness#readme",
   "repository": {

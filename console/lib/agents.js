@@ -1,11 +1,12 @@
 const path = require('path');
+const { createHash } = require('crypto');
 
 const AGENT_CONTRACTS = {
   delivery: {
     name: '交付 Agent',
-    role: '围绕用户目标自主理解、实现、Review、测试和修复，以真实工具证据生成三份正式交付物。',
-    sessionPolicy: '同一 Work Run 内可反复修改和验证；只有高风险决策或缺少外部权限时暂停。',
-    requiredOutputs: ['delivery/unit-test-report.md', 'delivery/coverage-report.md', 'delivery/release-config.yaml'],
+    role: '按当前需求修改代码并验证。仅在用户要求交付时准备报告和上线清单。',
+    sessionPolicy: '在本需求范围内持续开发，待确认事项只暂停相关操作。',
+    requiredOutputs: [],
   },
 };
 
@@ -15,6 +16,7 @@ function agentContractForStep(stepId) {
 
 function slugifySessionPart(value, fallback = 'session') {
   const slug = String(value || '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 42);
+  if (!slug && value) return createHash('sha256').update(String(value)).digest('hex').slice(0, 12);
   return slug || fallback;
 }
 
@@ -34,7 +36,8 @@ function agentSessionKey(unitId, stepId, taskId, agent) {
 }
 
 function buildAgentSessionName(workspacePath, unitId, stepId, taskId, agent) {
-  return ['dw', slugifySessionPart(path.basename(workspacePath), 'workspace'), slugifySessionPart(unitId || stepId, 'run'), taskId ? slugifySessionPart(taskId, 'task') : '', agent === 'claude' ? 'claude' : 'codex'].filter(Boolean).join('-').slice(0, 120);
+  const key = createHash('sha256').update(path.resolve(workspacePath)).digest('hex').slice(0, 10);
+  return ['dw', key, slugifySessionPart(path.basename(workspacePath), 'workspace'), slugifySessionPart(unitId || stepId, 'run'), taskId ? slugifySessionPart(taskId, 'task') : '', agent === 'claude' ? 'claude' : 'codex'].filter(Boolean).join('-').slice(0, 120);
 }
 
 function findAgentSession(agentSessions, unitId, stepId, taskId, agent) {

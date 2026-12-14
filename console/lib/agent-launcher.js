@@ -148,11 +148,8 @@ function buildAgentStartupPrompt(handoff) {
   return [
     handoff.agentRoleName ? `Agent Role: ${handoff.agentRoleName}` : '',
     `Workspace: ${handoff.workspacePath}`,
-    `Step: ${handoff.stepId}${handoff.taskId ? ` / Task: ${handoff.taskId}` : ''}`,
-    `Read AGENTS.md, CLAUDE.md, .workflow/progress.md, and ${handoff.handoffFile}.`,
-    'Then take over this Delivery Workflow step and write outputs back to the workspace.',
-    `When ready for review, run: delivery-workflow done --workspace ${quoteShellArg(handoff.workspacePath)} --step ${quoteShellArg(handoff.stepId)} --summary ${quoteShellArg('ready for review')}`,
-    `Then run: delivery-workflow open --workspace ${quoteShellArg(handoff.workspacePath)} --step ${quoteShellArg(handoff.returnStepId || handoff.stepId)}`,
+    `Read AGENTS.md and ${handoff.handoffFile}. Work on the current request in this workspace.`,
+    'Verify the change and report actual results. Prepare release materials only when requested.',
   ].filter(Boolean).join('\n');
 }
 

@@ -1,5 +1,6 @@
 const fsp = require('fs/promises');
 const path = require('path');
+const { EVIDENCE_FILE } = require('./delivery-artifacts');
 
 function createWorkspaceStatusRuntime(deps) {
   const {
@@ -24,33 +25,29 @@ function createWorkspaceStatusRuntime(deps) {
   function buildNextRecommendation(workflow, steps, risks) {
     const sequence = workflowStepSequence(workflow);
     const next = sequence.find((step) => steps[step.id] && !steps[step.id].done);
-    if (!next) return { status: 'done', title: '交付流程已完成', summary: '三份交付物已确认，可以按发布配置执行后续发布。', stepId: '', unitId: '', blockers: [] };
+    if (!next) return { status: 'done', title: '已确认发布', summary: '已记录人工决定，未执行发布。可继续修改本需求。', stepId: '', unitId: '', blockers: [] };
     const step = steps[next.id];
-    if (next.id === 'execute-delivery' && risks && !risks.clear) {
-      return {
-        status: 'blocked', title: '等待风险决策',
-        summary: 'Work Run 保持原位；批准后继续实施，不需要重开需求、方案或任务流程。',
-        stepId: next.id, unitId: next.unitId,
-        blockers: risks.unresolved.map((risk) => `${risk.id} ${risk.type}：${risk.status}`),
-      };
-    }
-    if (step.validationIssues.length) {
-      return { status: 'blocked', title: `交付结果需要刷新：${step.title}`, summary: '代码或证据已经变化，请重新生成并校验交付物。', stepId: next.id, unitId: next.unitId, blockers: step.validationIssues };
+    const base = { stepId: next.id, unitId: next.unitId, blockers: [], advisories: [] };
+    if (step.kind === 'local') {
+      return { ...base, status: 'ready', title: '可继续开发', summary: '工作区指引有缺失，按当前目标继续。', advisories: step.validationIssues };
     }
     if (step.kind === 'manual') {
-      const missing = (step.checkpoint && step.checkpoint.reviewFiles || []).filter((item) => !item.optional && !item.exists).map((item) => item.path);
+      const { status, staleReason, rejection } = step.checkpoint || {};
       return {
-        status: missing.length ? 'blocked' : 'waiting',
-        title: missing.length ? '交付物尚未齐备' : '需要人工确认发布',
-        summary: missing.length ? '先完成自主交付并生成三份正式交付物。' : '请核对测试、覆盖率、发布配置和风险决策后确认或退回。',
-        stepId: next.id, unitId: next.unitId, blockers: missing,
+        ...base, status: 'waiting',
+        title: status === 'stale' ? '上线内容有变化，请重新确认' : status === 'rejected' ? '已退回，可继续修改' : '可人工确认发布',
+        summary: staleReason || rejection?.note || '请核对测试、覆盖率和上线准备。需要改动时直接继续开发。',
       };
     }
+    const advisories = (risks?.unresolved || []).map((risk) =>
+      `${risk.id} ${risk.status === 'rejected' ? '已拒绝' : '待决定'}，暂不执行「${risk.scope}」，其余工作可继续。`);
+    for (const issue of step.validationIssues) {
+      if (!issue.startsWith('交付前仍需处理的风险')) advisories.push(`交付前处理：${issue}`);
+    }
     return {
-      status: step.status === 'running' ? 'running' : 'ready',
-      title: step.status === 'running' ? '自主交付进行中' : '开始或继续自主交付',
-      summary: 'Agent 可直接理解、修改、Review 和测试；普通变更无需创建额外过程文件。',
-      stepId: next.id, unitId: next.unitId, blockers: [],
+      ...base, advisories, status: step.status === 'running' ? 'running' : 'ready',
+      title: '继续开发与验证',
+      summary: '按当前目标直接修改和验证，按需将用例或回放材料放入 test/。准备交付时再整理 delivery/。',
     };
   }
 
@@ -60,39 +57,48 @@ function createWorkspaceStatusRuntime(deps) {
     const workspaceExists = await exists(workspacePath);
     const isWorkspace = workspaceExists && await exists(path.join(workspacePath, 'AGENTS.md')) && await exists(path.join(workspacePath, '.workflow'));
     if (!isWorkspace) return { exists: workspaceExists, isWorkspace: false, workspacePath, message: '不是有效 Delivery Workflow Workspace' };
-    const config = await readWorkspaceConfig(workspacePath);
-    const workflow = await readWorkflowDefinition(workspacePath);
-    const workflowProgress = await readWorkflowProgress(workspacePath, workflow);
-    const appAccessStates = await getAppAccessStates(workspacePath, config);
-    const inputFiles = await listFiles(workspacePath, 'input', 120);
-    const artifactFiles = await listFiles(workspacePath, 'delivery', 120);
-    const workFiles = await listFiles(workspacePath, 'workspace', 120);
-    const materialInputFiles = inputFiles.filter((item) => item.type === 'file' && !item.path.endsWith('/.gitkeep'));
-    const visibleArtifacts = [...artifactFiles, ...workFiles].filter((item) => item.type === 'file' && !item.path.endsWith('/.gitkeep'));
-    const risks = await riskSummary(workspacePath);
-    let deliveryValidation = { status: 'not-ready', issues: ['尚未生成正式交付物'] };
-    if (await pathExistsInWorkspace(workspacePath, 'delivery/unit-test-report.md') && appAccessStates.length) {
-      try { deliveryValidation = await validateDeliveryArtifacts(workspacePath); } catch (error) { deliveryValidation = { status: 'blocked', issues: [error.message] }; }
+    const [config, workflow, inputFiles, artifactFiles, workFiles, testFiles, risks] = await Promise.all([
+      readWorkspaceConfig(workspacePath, { ensureSnapshots: false }), readWorkflowDefinition(workspacePath),
+      listFiles(workspacePath, 'input', 120), listFiles(workspacePath, 'delivery', 120),
+      listFiles(workspacePath, 'workspace', 120), listFiles(workspacePath, 'test', 120), riskSummary(workspacePath),
+    ]);
+    const [workflowProgress, appAccessStates] = await Promise.all([
+      readWorkflowProgress(workspacePath, workflow), getAppAccessStates(workspacePath, config),
+    ]);
+    const visible = (item) => item.type === 'file' && !item.path.endsWith('/.gitkeep');
+    const materialInputFiles = inputFiles.filter(visible);
+    const visibleArtifacts = [...artifactFiles, ...workFiles, ...testFiles].filter(visible);
+    let deliveryValidation = { status: 'not-ready', issues: [] };
+    if (workflow.version < 4) {
+      deliveryValidation.issues.push('旧版工作区请沿用原版工具交付。');
+    } else if (await pathExistsInWorkspace(workspacePath, EVIDENCE_FILE) || artifactFiles.some(visible)) {
+      try { deliveryValidation = await validateDeliveryArtifacts(workspacePath); }
+      catch (error) { deliveryValidation = { status: 'blocked', issues: [error.message] }; }
     }
     const steps = {};
     for (const [stepId, definition] of Object.entries(workflow.steps)) {
       const outputStatuses = [];
       for (const output of definition.outputs || []) outputStatuses.push({ path: output, exists: output.endsWith('/**') ? false : await pathExistsInWorkspace(workspacePath, output) });
       const outputsReady = outputStatuses.length > 0 && outputStatuses.every((item) => item.exists);
-      const checkpoint = await getCheckpointState(workspacePath, definition);
+      const checkpoint = await getCheckpointState(workspacePath, definition, deliveryValidation);
       const progressRecord = workflowProgress.steps && workflowProgress.steps[stepId] || {};
       let status = String(progressRecord.status || 'pending').toLowerCase();
-      if (checkpoint && checkpoint.status === 'approved') status = 'done';
-      else if (checkpoint && checkpoint.status === 'rejected') status = 'rejected';
       const validationIssues = [];
-      if (status === 'done' && !outputsReady) validationIssues.push(`缺少必需产物：${outputStatuses.filter((item) => !item.exists).map((item) => item.path).join('、')}`);
-      if (stepId === 'execute-delivery' && status === 'done' && deliveryValidation.status !== 'ready') validationIssues.push(...deliveryValidation.issues);
-      if (definition.kind === 'manual' && status === 'done' && (!checkpoint || checkpoint.status !== 'approved')) validationIssues.push('人工发布确认记录不存在。');
+      if (stepId === 'execute-delivery') {
+        if (deliveryValidation.status === 'ready' && outputsReady) status = 'done';
+        else if (status === 'done' || status === 'blocked') status = 'stale';
+        validationIssues.push(...deliveryValidation.issues);
+      } else if (checkpoint) {
+        status = checkpoint.status === 'approved' ? 'done' : checkpoint.status;
+        if (checkpoint.staleReason) validationIssues.push(checkpoint.staleReason);
+      } else if (status === 'done' && !outputsReady) {
+        validationIssues.push(`缺少必需产物：${outputStatuses.filter((item) => !item.exists).map((item) => item.path).join('、')}`);
+      }
       steps[stepId] = {
         ...definition, id: stepId, status, summary: String(progressRecord.summary || ''),
         done: status === 'done' && validationIssues.length === 0,
-        blocked: validationIssues.length > 0 || status === 'rejected' || (stepId === 'execute-delivery' && !risks.clear),
-        blockedReasons: validationIssues,
+        blocked: definition.kind === 'manual' && (deliveryValidation.status !== 'ready' || status === 'rejected'),
+        blockedReasons: definition.kind === 'manual' ? [...deliveryValidation.issues, ...validationIssues] : [],
         outputsReady, validationIssues, outputStatuses, requirementStatuses: [], checkpoint,
       };
     }
@@ -107,7 +113,7 @@ function createWorkspaceStatusRuntime(deps) {
     const handoffDonePath = path.join(workspacePath, HANDOFF_DONE_FILE);
     const handoffState = {
       currentFile: HANDOFF_FILE, doneFile: HANDOFF_DONE_FILE,
-      hasCurrent: await exists(handoffCurrentPath), done: Boolean(handoffDone), donePayload: handoffDone || null,
+      hasCurrent: await exists(handoffCurrentPath), done: handoffDone?.status === 'done' && Boolean(steps[handoffDone.stepId]?.done), donePayload: handoffDone || null,
       currentModifiedAt: await exists(handoffCurrentPath) ? (await fsp.stat(handoffCurrentPath)).mtime.toISOString() : '',
       doneModifiedAt: await exists(handoffDonePath) ? (await fsp.stat(handoffDonePath)).mtime.toISOString() : '',
     };
@@ -115,6 +121,7 @@ function createWorkspaceStatusRuntime(deps) {
       exists: true, isWorkspace: true, workspacePath, config, progress: workflowProgress,
       workflow: { version: workflow.version, source: workflow.source, description: workflow.description },
       prdFiles: inputFiles, inputFiles, materialPrdCount: materialInputFiles.length,
+      testFiles: testFiles.filter(visible), workFiles: workFiles.filter(visible),
       artifactFiles: visibleArtifacts, allArtifactFiles: visibleArtifacts,
       appAccessStates, tasks: [], implementation: { requiredTaskIds: [], completedTaskIds: [], pendingTaskIds: [] },
       handoffState, agentSessions: await readAgentSessionIndex(workspacePath),
